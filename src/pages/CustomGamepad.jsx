@@ -35,6 +35,13 @@ const {
   constrainControl,
 } = require('../utils/controllerLayout');
 
+const {
+  createHistory,
+  commitHistory,
+  undoHistory,
+  redoHistory,
+} = require('../utils/controllerHistory');
+
 const {FullScreenManager} = NativeModules;
 
 function CustomGamepadScreen({navigation, route}) {
@@ -48,7 +55,18 @@ function CustomGamepadScreen({navigation, route}) {
   const [settings, setSettings] = React.useState({});
   const [title, setTitle] = React.useState('');
   const [defaultButtons, setDefaultButtons] = React.useState([]);
-  const [buttons, setButtons] = React.useState([]);
+  const [history, setHistory] = React.useState(
+    () => createHistory()
+  );
+  const buttons = history.present;
+
+  const setButtons = update => {
+    setHistory(previous => commitHistory(previous, update));
+  };
+
+  const initializeButtons = initial => {
+    setHistory(createHistory(initial));
+  };
   const [snapEnabled, setSnapEnabled] = React.useState(false);
   const [canvasSize, setCanvasSize] = React.useState(null);
 
@@ -58,6 +76,16 @@ function CustomGamepadScreen({navigation, route}) {
   const [showWarnModal, setShowWarnShowModal] = React.useState(false);
   const [showModal, setShowModal] = React.useState(false);
   const [reloader, setReloader] = React.useState(Date.now());
+
+  const handleUndo = () => {
+    setHistory(undoHistory);
+    setReloader(previous => previous + 1);
+  };
+
+  const handleRedo = () => {
+    setHistory(redoHistory);
+    setReloader(previous => previous + 1);
+  };
 
   const [currentButton, setCurrentButton] = React.useState('');
   const [currentScale, setCurrentScale] = React.useState(1);
@@ -210,9 +238,9 @@ function CustomGamepadScreen({navigation, route}) {
       ];
       if (_settings[_title]) {
         const exitButtons = _settings[_title];
-        setButtons(exitButtons.map(b => constrainControl(b, {width, height})));
+        initializeButtons(exitButtons.map(b => constrainControl(b, {width, height})));
       } else {
-        setButtons(_buttons.map(b => constrainControl(b, {width, height})));
+        initializeButtons(_buttons.map(b => constrainControl(b, {width, height})));
       }
       setDefaultButtons(_buttons.map(b => constrainControl(b, {width, height})));
 
@@ -433,9 +461,11 @@ function CustomGamepadScreen({navigation, route}) {
                       minimumValue={editingStick ? 0.5 : 1}
                       maximumValue={editingStick ? 1.8 : 4}
                       step={0.1}
-                      onValueChange={val => {
+                      onValueChange={setCurrentScale}
+                      onSlidingComplete={val => {
                         setCurrentScale(val);
                         handleChangeSize(val);
+                        setReloader(previous => previous + 1);
                       }}
                       lowerLimit={editingStick ? 0.5 : 1}
                       minimumTrackTintColor="#107C10"
@@ -455,7 +485,8 @@ function CustomGamepadScreen({navigation, route}) {
                 minimumValue={0.1}
                 maximumValue={1}
                 step={0.05}
-                onValueChange={handleChangeOpacity}
+                onValueChange={setCurrentOpacity}
+                onSlidingComplete={handleChangeOpacity}
                 minimumTrackTintColor="#107C10"
                 maximumTrackTintColor="grey"
               />
@@ -545,6 +576,20 @@ function CustomGamepadScreen({navigation, route}) {
             <View style={styles.editorToolbar}>
         <Button
           compact
+          icon="undo"
+          disabled={!history.past.length}
+          onPress={handleUndo}>
+          Undo
+        </Button>
+        <Button
+          compact
+          icon="redo"
+          disabled={!history.future.length}
+          onPress={handleRedo}>
+          Redo
+        </Button>
+        <Button
+          compact
           mode={snapEnabled ? 'contained' : 'outlined'}
           onPress={() => setSnapEnabled(previous => !previous)}>
           Grid {snapEnabled ? 'On' : 'Off'}
@@ -577,7 +622,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#20252b',
     borderRadius: 12,
     padding: 6,
-    gap: 6,
+    gap: 4,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: '96%',
     zIndex: 9999,
     elevation: 20,
   },
