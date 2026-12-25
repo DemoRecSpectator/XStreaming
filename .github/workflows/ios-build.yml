@@ -1,0 +1,70 @@
+name: PeaSyo iOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - peasyo-background-fix
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check build environment
+        run: |
+          node --version
+          xcodebuild -version
+          pod --version
+
+      - name: Enable Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@4.2.2 --activate
+          yarn --version
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: List Xcode schemes
+        working-directory: ios
+        run: xcodebuild -list -workspace XStreaming.xcworkspace
+
+      - name: Compile unsigned iOS application
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace XStreaming.xcworkspace \
+            -scheme XStreaming \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build.log
+
+      - name: Upload compilation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          if-no-files-found: ignore
