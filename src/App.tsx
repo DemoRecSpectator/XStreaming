@@ -25,7 +25,6 @@ import customLightTheme from './theme/index';
 import customDarkTheme from './theme/index.dark';
 
 import HomeScreen from './pages/Home';
-import CloudScreen from './pages/Cloud';
 import FriendsScreen from './pages/Friends';
 import AchivementScreen from './pages/Achivements';
 import AchivementDetailScreen from './pages/ArchivementDetail';
@@ -77,11 +76,10 @@ const TabIcon = (route: any, params: any) => {
   const {focused, color, size} = params;
   let iconName;
   if (route.name === 'Home') {
-    iconName = focused ? 'game-controller' : 'game-controller-outline';
+    iconName = 'logo-xbox';
   } else if (route.name === 'Settings') {
     iconName = focused ? 'settings' : 'settings-outline';
-  } else if (route.name === 'Cloud') {
-    iconName = 'logo-xbox';
+
   }
   return <Ionicons name={iconName} size={size} color={color} />;
 };
@@ -100,15 +98,6 @@ function HomeTabs() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{
-          headerShown: false,
-          tabBarLabel: t('Consoles'),
-          title: t('Consoles'),
-        }}
-      />
-      <Tab.Screen
-        name="Cloud"
-        component={CloudScreen}
         options={{
           headerShown: false,
           tabBarLabel: t('Xcloud'),

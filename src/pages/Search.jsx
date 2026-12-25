@@ -15,7 +15,7 @@ function SearchScreen({navigation, route}) {
 
   const handleConfirm = () => {
     navigation.navigate({
-      name: 'Cloud',
+      name: 'Home',
       params: {keyword},
       merge: true,
     });

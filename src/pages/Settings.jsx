@@ -15,7 +15,6 @@ import display from '../common/settings/display';
 import gamepad from '../common/settings/gamepad';
 import audio from '../common/settings/audio';
 import xcloud from '../common/settings/xcloud';
-import xhome from '../common/settings/xhome';
 import sensor from '../common/settings/sensor';
 import others from '../common/settings/others';
 
@@ -121,7 +120,7 @@ function SettingsScreen({navigation}) {
             </Text>
           </View>
 
-          {display.map((meta, idx) => {
+          {display.filter(meta => meta.name !== 'xhome_bitrate_mode').map((meta, idx) => {
             return (
               <SettingItem
                 key={meta.name || idx}
@@ -187,25 +186,6 @@ function SettingsScreen({navigation}) {
           </View>
 
           {xcloud.map((meta, idx) => {
-            return (
-              <SettingItem
-                key={meta.name || idx}
-                title={meta.title}
-                description={meta.description}
-                onPress={() => handleItemPress(meta.name)}
-              />
-            );
-          })}
-        </View>
-
-        <View>
-          <View style={styles.contentTitle}>
-            <Text variant="titleLarge" style={styles.titleText}>
-              {t('XchomeSettings')}
-            </Text>
-          </View>
-
-          {xhome.map((meta, idx) => {
             return (
               <SettingItem
                 key={meta.name || idx}
