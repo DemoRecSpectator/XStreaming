@@ -1,0 +1,13 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {radialMovement: move} = require('../src/utils/joystickMovement');
+test('neutral', () => assert.deepEqual(move(0,0,50), {x:0,y:0,force:0}));
+test('right', () => assert.equal(move(25,0,50).x,.5));
+test('left', () => assert.equal(move(-25,0,50).x,-.5));
+test('down', () => assert.equal(move(0,25,50).y,.5));
+test('up', () => assert.equal(move(0,-25,50).y,-.5));
+test('diagonal capped', () => assert.ok(Math.abs(Math.hypot(move(50,50,50).x,move(50,50,50).y)-1)<1e-12));
+test('overshoot capped', () => assert.equal(move(500,0,50).force,1));
+test('size independent', () => assert.deepEqual(move(25,10,50),move(50,20,100)));
+test('invalid input neutral', () => assert.equal(move(NaN,0,50).force,0));
+test('invalid radius neutral', () => assert.equal(move(1,1,0).force,0));

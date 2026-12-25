@@ -646,16 +646,12 @@ function StreamScreen({navigation, route}) {
   // Virtual gamepad move joystick
   const handleStickMove = (id, data) => {
     // console.log('handleStickMove:', id, data);
-    let leveledX = data.dist.x;
-    let leveledY = data.dist.y;
-
-    if (typeof leveledX === 'string') {
-      leveledX = leveledX.toFixed(2);
-    }
-    if (typeof leveledY === 'string') {
-      leveledX = leveledY.toFixed(2);
-    }
-
+    const axis = value => {
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
+    };
+    const leveledX = data.type === 'stop' ? 0 : axis(data.dist.x);
+    const leveledY = data.type === 'stop' ? 0 : axis(data.dist.y);
     if (id === 'right') {
       if (Math.abs(leveledX) > 0 || Math.abs(leveledY) > 0) {
         isRightstickMoving.current = true;
