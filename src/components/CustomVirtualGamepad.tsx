@@ -5,6 +5,11 @@ import Dpad from './CustomGamepad/Dpad';
 import {ReactNativeJoystick} from '../components/Joystick';
 import {getSettings} from '../store/gamepadStore';
 
+const {
+  getStickRadius,
+  getEffectiveOpacity,
+} = require('../utils/controllerLayout');
+
 type Props = {
   title: string;
   opacity: number;
@@ -176,7 +181,7 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               key={button.name}
               scale={button.scale}
               style={{
-                opacity: opacity,
+                opacity: getEffectiveOpacity(button, opacity),
                 left: button.x,
                 top: button.y,
               }}
@@ -191,11 +196,11 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               style={[
                 styles.button,
                 {top: button.y, left: button.x},
-                {opacity},
+                {opacity: getEffectiveOpacity(button, opacity)},
               ]}>
               <ReactNativeJoystick
                 color="#ffffff"
-                radius={50}
+                radius={getStickRadius(button)}
                 onMove={data => handleStickMove('left', data)}
                 onStart={data => handleStickMove('left', data)}
                 onStop={data => handleStickMove('left', data)}
@@ -209,11 +214,11 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               style={[
                 styles.button,
                 {top: button.y, left: button.x},
-                {opacity},
+                {opacity: getEffectiveOpacity(button, opacity)},
               ]}>
               <ReactNativeJoystick
                 color="#ffffff"
-                radius={50}
+                radius={getStickRadius(button)}
                 onMove={data => handleStickMove('right', data)}
                 onStart={data => handleStickMove('right', data)}
                 onStop={data => handleStickMove('right', data)}
@@ -228,7 +233,7 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               scale={button.scale}
               style={[
                 styles.button,
-                {opacity},
+                {opacity: getEffectiveOpacity(button, opacity)},
                 {top: button.y, left: button.x},
               ]}
               onPressIn={handlePressIn}

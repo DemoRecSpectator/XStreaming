@@ -28,6 +28,12 @@ import {
   saveSettings as saveUserSettings,
 } from '../store/settingStore';
 
+const {
+  getControlOpacity,
+  getStickScale,
+  getStickRadius,
+} = require('../utils/controllerLayout');
+
 const {FullScreenManager} = NativeModules;
 
 function CustomGamepadScreen({navigation, route}) {
@@ -49,6 +55,17 @@ function CustomGamepadScreen({navigation, route}) {
 
   const [currentButton, setCurrentButton] = React.useState('');
   const [currentScale, setCurrentScale] = React.useState(1);
+  const [currentOpacity, setCurrentOpacity] = React.useState(1);
+  const editingStick =
+    currentButton === 'LeftStick' ||
+    currentButton === 'RightStick';
+
+  const handleChangeOpacity = opacity => {
+    setCurrentOpacity(opacity);
+    setButtons(previous => previous.map(b =>
+      b.name === currentButton ? {...b, opacity} : b
+    ));
+  };
   const [currentShow, setCurrentShow] = React.useState(true);
 
   React.useEffect(() => {
@@ -358,8 +375,7 @@ function CustomGamepadScreen({navigation, route}) {
           contentContainerStyle={styles.modal}>
           <Card>
             <Card.Content>
-              {currentButton !== 'LeftStick' &&
-                currentButton !== 'RightStick' && (
+              {(
                   <>
                     <View style={styles.title}>
                       <Text>{t('Size')}</Text>
@@ -367,19 +383,35 @@ function CustomGamepadScreen({navigation, route}) {
                     </View>
                     <Slider
                       value={currentScale}
-                      minimumValue={1}
-                      maximumValue={4}
+                      minimumValue={editingStick ? 0.5 : 1}
+                      maximumValue={editingStick ? 1.8 : 4}
                       step={0.1}
                       onValueChange={val => {
                         setCurrentScale(val);
                         handleChangeSize(val);
                       }}
-                      lowerLimit={1}
+                      lowerLimit={editingStick ? 0.5 : 1}
                       minimumTrackTintColor="#107C10"
                       maximumTrackTintColor="grey"
                     />
                   </>
                 )}
+
+              <View style={styles.title}>
+                <Text>
+                  Opacity: {Math.round(currentOpacity * 100)}%
+                </Text>
+                <Divider style={styles.divider} />
+              </View>
+              <Slider
+                value={currentOpacity}
+                minimumValue={0.1}
+                maximumValue={1}
+                step={0.05}
+                onValueChange={handleChangeOpacity}
+                minimumTrackTintColor="#107C10"
+                maximumTrackTintColor="grey"
+              />
 
               <View style={styles.title}>
                 <Text>{t('Show')}</Text>
@@ -407,12 +439,13 @@ function CustomGamepadScreen({navigation, route}) {
                 x={button.x}
                 y={button.y}
                 key={button.name + reloader}
-                renderSize={100}
-                renderColor="white"
+                renderSize={getStickRadius(button) * 2}
+                renderColor={`rgba(255,255,255,${getControlOpacity(button)})`}
                 isCircle
                 onShortPressRelease={() => {
                   setCurrentButton(button.name);
-                  setCurrentScale(1);
+                  setCurrentScale(getStickScale(button));
+                  setCurrentOpacity(getControlOpacity(button));
                   setCurrentShow(button.show !== false);
                   setShowModal(true);
                 }}
@@ -438,6 +471,7 @@ function CustomGamepadScreen({navigation, route}) {
                 onShortPressRelease={() => {
                   setCurrentButton(button.name);
                   setCurrentScale(button.scale || 1);
+                  setCurrentOpacity(getControlOpacity(button));
                   setCurrentShow(button.show !== false);
                   setShowModal(true);
                 }}
@@ -450,6 +484,7 @@ function CustomGamepadScreen({navigation, route}) {
                   setReloader(Date.now());
                 }}>
                 <GamepadButton
+                  style={{opacity: getControlOpacity(button)}}
                   name={button.name}
                   width={button.width}
                   height={button.height}
