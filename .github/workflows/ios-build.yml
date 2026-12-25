@@ -95,17 +95,17 @@ jobs:
           ditto "$APP" "dist/Payload/XStreaming.app"
 
           cd dist
-          /usr/bin/zip -qry PeaSyo-V2-Diagnostic.ipa Payload
+          /usr/bin/zip -qry PeaSyo-V3-Mobile.ipa Payload
 
-          unzip -t PeaSyo-V2-Diagnostic.ipa
-          shasum -a 256 PeaSyo-V2-Diagnostic.ipa
-          ls -lh PeaSyo-V2-Diagnostic.ipa
+          unzip -t PeaSyo-V3-Mobile.ipa
+          shasum -a 256 PeaSyo-V3-Mobile.ipa
+          ls -lh PeaSyo-V3-Mobile.ipa
 
       - name: Upload PeaSyo IPA
         uses: actions/upload-artifact@v4
         with:
-          name: PeaSyo-V2-Diagnostic
-          path: dist/PeaSyo-V2-Diagnostic.ipa
+          name: PeaSyo-V3-Mobile
+          path: dist/PeaSyo-V3-Mobile.ipa
           if-no-files-found: error
           retention-days: 14
 
