@@ -69,6 +69,40 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build 2>&1 | tee build.log
 
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PRODUCTS="ios/build/Build/Products/Release-iphoneos"
+          APP="$PRODUCTS/XStreaming.app"
+
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Info.plist")
+          test -s "$APP/$EXECUTABLE"
+          test -s "$APP/main.jsbundle"
+
+          mkdir -p dist/Payload
+          ditto "$APP" "dist/Payload/XStreaming.app"
+
+          cd dist
+          /usr/bin/zip -qry PeaSyo-Background-Fix-V1.ipa Payload
+
+          unzip -t PeaSyo-Background-Fix-V1.ipa
+          shasum -a 256 PeaSyo-Background-Fix-V1.ipa
+          ls -lh PeaSyo-Background-Fix-V1.ipa
+
+      - name: Upload PeaSyo IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeaSyo-Background-Fix-V1
+          path: dist/PeaSyo-Background-Fix-V1.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+
       - name: Upload compilation log
         if: always()
         uses: actions/upload-artifact@v4
