@@ -38,6 +38,11 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Generate iOS JavaScript bundle
+        run: |
+          yarn bundle:ios
+          test -s ios/bundle/main.jsbundle
+
       - name: Install CocoaPods
         working-directory: ios
         run: pod install
@@ -68,4 +73,5 @@ jobs:
           name: ios-build-log
           path: ios/build.log
           if-no-files-found: ignore
+
 
