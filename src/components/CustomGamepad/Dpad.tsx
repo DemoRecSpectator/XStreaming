@@ -8,56 +8,53 @@ type Props = {
   onPressOut: any;
 };
 
-const GamepadButton: React.FC<Props> = ({
+const directions = [
+  {name: 'DPadUp', x: 35, y: 0, w: 30, h: 35},
+  {name: 'DPadDown', x: 35, y: 65, w: 30, h: 35},
+  {name: 'DPadLeft', x: 0, y: 35, w: 35, h: 30},
+  {name: 'DPadRight', x: 65, y: 35, w: 35, h: 30},
+];
+
+const Dpad: React.FC<Props> = ({
   style = {},
   scale = 1,
   onPressIn,
   onPressOut,
 }) => {
-  const handlePressIn = (name: string) => {
-    onPressIn && onPressIn(name);
-  };
-
-  const handlePressOut = (name: string) => {
-    onPressOut && onPressOut(name);
-  };
-
   return (
-    <View style={[styles.dpad, {transform: [{scale}]}, style]}>
-      <TouchableOpacity
-        style={[styles.button, styles.dpadLeft]}
-        onPressIn={() => {
-          handlePressIn('DPadLeft');
-        }}
-        onPressOut={() => {
-          handlePressOut('DPadLeft');
-        }}
-      />
-      <TouchableOpacity
-        style={[styles.button, styles.dpadTop]}
-        onPressIn={() => {
-          handlePressIn('DPadUp');
-        }}
-        onPressOut={() => {
-          handlePressOut('DPadUp');
-        }}
-      />
-      <TouchableOpacity
-        style={[styles.button, styles.dpadRight]}
-        onPressIn={() => {
-          handlePressIn('DPadRight');
-        }}
-        onPressOut={() => {
-          handlePressOut('DPadRight');
-        }}
-      />
-      <TouchableOpacity
-        style={[styles.button, styles.dpadBottom]}
-        onPressIn={() => {
-          handlePressIn('DPadDown');
-        }}
-        onPressOut={() => {
-          handlePressOut('DPadDown');
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.dpad,
+        {width: 100 * scale, height: 100 * scale},
+        style,
+      ]}>
+      {directions.map(direction => (
+        <TouchableOpacity
+          key={direction.name}
+          accessibilityLabel={direction.name}
+          style={[
+            styles.button,
+            {
+              left: direction.x * scale,
+              top: direction.y * scale,
+              width: direction.w * scale,
+              height: direction.h * scale,
+            },
+          ]}
+          onPressIn={() => onPressIn?.(direction.name)}
+          onPressOut={() => onPressOut?.(direction.name)}
+        />
+      ))}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: 35 * scale,
+          top: 35 * scale,
+          width: 30 * scale,
+          height: 30 * scale,
+          backgroundColor: 'rgba(255,255,255,0.15)',
         }}
       />
     </View>
@@ -67,48 +64,13 @@ const GamepadButton: React.FC<Props> = ({
 const styles = StyleSheet.create({
   dpad: {
     position: 'absolute',
-    width: 50,
-    height: 50,
   },
   button: {
     position: 'absolute',
-  },
-  dpadLeft: {
-    width: 30,
-    height: 20,
     borderWidth: 2,
     borderColor: '#fff',
-    left: 30,
-    bottom: 80,
-    borderRightWidth: 0,
-  },
-  dpadTop: {
-    width: 20,
-    height: 30,
-    borderWidth: 2,
-    borderColor: '#fff',
-    left: 58,
-    bottom: 100,
-    borderBottomWidth: 0,
-  },
-  dpadRight: {
-    width: 30,
-    height: 20,
-    borderWidth: 2,
-    borderColor: '#fff',
-    left: 76,
-    bottom: 80,
-    borderLeftWidth: 0,
-  },
-  dpadBottom: {
-    width: 20,
-    height: 30,
-    borderWidth: 2,
-    borderColor: '#fff',
-    left: 58,
-    bottom: 50,
-    borderTopWidth: 0,
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
 });
 
-export default GamepadButton;
+export default Dpad;
