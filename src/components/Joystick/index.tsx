@@ -10,7 +10,7 @@ const neutral = (type: 'start' | 'stop'): IReactNativeJoystickEvent => ({
 });
 
 export const ReactNativeJoystick = ({
-  onStart, onMove, onStop, color = '#000000', radius = 150, style, ...props
+  onStart, onMove, onStop, color = '#000000', radius = 150, sensitivity = 1, deadzone = 0, style, ...props
 }: IReactNativeJoystickProps) => {
   const center = radius / 2;
   const [offset, setOffset] = useState({x: 0, y: 0});
@@ -38,7 +38,7 @@ export const ReactNativeJoystick = ({
     })
     .onUpdate(event => {
       if (!active.current) return;
-      const movement = radialMovement(event.translationX, event.translationY, radius);
+      const movement = radialMovement(event.translationX, event.translationY, radius, {sensitivity, deadzone});
       const position = {x: center + movement.x * radius, y: center + movement.y * radius};
       setOffset({x: movement.x, y: movement.y});
       const radian = (Math.atan2(movement.y, movement.x) + 2 * Math.PI) % (2 * Math.PI);

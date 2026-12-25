@@ -21,5 +21,7 @@ export interface IReactNativeJoystickProps extends ViewProps {
   onMove?: (e: IReactNativeJoystickEvent) => void;
   onStop?: (e: IReactNativeJoystickEvent) => void;
   radius?: number;
+  sensitivity?: number;
+  deadzone?: number;
   color?: string;
 }

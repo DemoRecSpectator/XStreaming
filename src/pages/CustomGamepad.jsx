@@ -47,6 +47,7 @@ const {
 
 const {createPreviewInput, updatePreviewInput} = require('../utils/controllerPreview');
 const {presets, makePreset} = require('../utils/controllerPresets');
+const {getSensitivity, getDeadzone} = require('../utils/joystickMovement');
 const PreviewController = React.memo(CustomVirtualGamepad);
 const {FullScreenManager} = NativeModules;
 
@@ -126,6 +127,10 @@ function CustomGamepadScreen({navigation, route}) {
   const [currentButton, setCurrentButton] = React.useState('');
   const [currentScale, setCurrentScale] = React.useState(1);
   const [currentOpacity, setCurrentOpacity] = React.useState(1);
+  const [currentSensitivity, setCurrentSensitivity] = React.useState(1);
+  const [currentDeadzone, setCurrentDeadzone] = React.useState(0);
+  const commitTuning = (key, value) => setButtons(previous => previous.map(b =>
+    b.name === currentButton ? {...b, [key]: value} : b));
   const editingStick =
     currentButton === 'LeftStick' ||
     currentButton === 'RightStick';
@@ -148,6 +153,8 @@ function CustomGamepadScreen({navigation, route}) {
         : button.scale || 1
     );
     setCurrentOpacity(getControlOpacity(button));
+    setCurrentSensitivity(getSensitivity(button));
+    setCurrentDeadzone(getDeadzone(button));
   };
 
   const clearSelection = () => {
@@ -761,6 +768,28 @@ function CustomGamepadScreen({navigation, route}) {
                 />
               </View>
 
+              {editingStick && <>
+                <View style={styles.sliderGroup}>
+                  <Text style={styles.panelLabel}>Sensitivity {Math.round(currentSensitivity * 100)}%</Text>
+                  <Slider style={styles.panelSlider} value={currentSensitivity}
+                    minimumValue={0.25} maximumValue={2} step={0.05}
+                    onValueChange={setCurrentSensitivity}
+                    onSlidingComplete={v => {setCurrentSensitivity(v); commitTuning('sensitivity', v);}}
+                    minimumTrackTintColor="#4ade80" maximumTrackTintColor="#64748b" />
+                </View>
+                <View style={styles.sliderGroup}>
+                  <Text style={styles.panelLabel}>Deadzone {Math.round(currentDeadzone * 100)}%</Text>
+                  <Slider style={styles.panelSlider} value={currentDeadzone}
+                    minimumValue={0} maximumValue={0.3} step={0.01}
+                    onValueChange={setCurrentDeadzone}
+                    onSlidingComplete={v => {setCurrentDeadzone(v); commitTuning('deadzone', v);}}
+                    minimumTrackTintColor="#4ade80" maximumTrackTintColor="#64748b" />
+                </View>
+                <Button compact onPress={() => {
+                  setCurrentSensitivity(1); setCurrentDeadzone(0);
+                  setButtons(previous => previous.map(b => b.name === currentButton ? {...b, sensitivity: 1, deadzone: 0} : b));
+                }}>Reset tuning</Button>
+              </>}
               <Button
                 compact
                 textColor="#fca5a5"

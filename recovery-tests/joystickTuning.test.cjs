@@ -1,0 +1,13 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {radialMovement: move, getSensitivity, getDeadzone} = require('../src/utils/joystickMovement');
+test('legacy defaults', () => {assert.equal(getSensitivity({}),1); assert.equal(getDeadzone({}),0); assert.equal(move(25,0,50).x,.5);});
+test('deadzone neutral', () => assert.equal(move(5,0,50,{deadzone:.2}).force,0));
+test('deadzone rescaled', () => assert.ok(Math.abs(move(30,0,50,{deadzone:.2}).force-.5)<1e-9));
+test('high sensitivity increases response', () => assert.ok(move(25,0,50,{sensitivity:2}).force>.5));
+test('low sensitivity reduces response', () => assert.ok(move(25,0,50,{sensitivity:.25}).force<.5));
+test('full travel preserved', () => {for(const sensitivity of [.25,1,2]) assert.equal(move(50,0,50,{sensitivity,deadzone:.3}).force,1);});
+test('diagonal remains radial', () => {const m=move(50,-50,50,{sensitivity:2}); assert.ok(Math.abs(Math.hypot(m.x,m.y)-1)<1e-9); assert.ok(m.y<0);});
+test('invalid tuning defaults', () => assert.equal(move(25,0,50,{sensitivity:NaN,deadzone:'bad'}).force,.5));
+test('settings bounded', () => {assert.equal(getSensitivity({sensitivity:99}),2); assert.equal(getDeadzone({deadzone:99}),.3);});
+test('independent tuning', () => assert.notEqual(move(25,0,50,{sensitivity:2}).force,move(25,0,50,{sensitivity:.5}).force));

@@ -205,6 +205,8 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               <ReactNativeJoystick
                 color="#ffffff"
                 radius={getStickRadius(button)}
+                sensitivity={button.sensitivity}
+                deadzone={button.deadzone}
                 onMove={data => handleStickMove('left', data)}
                 onStart={data => handleStickMove('left', data)}
                 onStop={data => handleStickMove('left', data)}
@@ -223,6 +225,8 @@ const CustomVirtualGamepad: React.FC<Props> = ({
               <ReactNativeJoystick
                 color="#ffffff"
                 radius={getStickRadius(button)}
+                sensitivity={button.sensitivity}
+                deadzone={button.deadzone}
                 onMove={data => handleStickMove('right', data)}
                 onStart={data => handleStickMove('right', data)}
                 onStop={data => handleStickMove('right', data)}
