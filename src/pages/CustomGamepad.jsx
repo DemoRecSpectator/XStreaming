@@ -5,6 +5,7 @@ import {
   StyleSheet,
   NativeModules,
   Dimensions,
+  ScrollView,
   View,
 } from 'react-native';
 import {
@@ -13,6 +14,7 @@ import {
   Card,
   List,
   RadioButton,
+  Button,
   Text,
   Divider,
 } from 'react-native-paper';
@@ -30,6 +32,12 @@ const {FullScreenManager} = NativeModules;
 
 function CustomGamepadScreen({navigation, route}) {
   const {t} = useTranslation();
+  const allowExit = React.useRef(false);
+
+  const exitEditor = () => {
+    allowExit.current = true;
+    navigation.goBack();
+  };
   const [settings, setSettings] = React.useState({});
   const [title, setTitle] = React.useState('');
   const [defaultButtons, setDefaultButtons] = React.useState([]);
@@ -56,7 +64,7 @@ function CustomGamepadScreen({navigation, route}) {
     // console.log('_settings:', _settings);
     FullScreenManager.immersiveModeOn();
     Orientation.lockToLandscape();
-    setTimeout(() => {
+    const initTimer = setTimeout(() => {
       const {width, height} = Dimensions.get('window');
 
       const nexusLeft = width * 0.5 - 20;
@@ -179,25 +187,26 @@ function CustomGamepadScreen({navigation, route}) {
       ];
       if (_settings[_title]) {
         const exitButtons = _settings[_title];
-        setButtons(exitButtons);
+        setButtons(exitButtons.map(b => ({...b})));
       } else {
-        setButtons(_buttons);
+        setButtons(_buttons.map(b => ({...b})));
       }
-      setDefaultButtons(_buttons);
+      setDefaultButtons(_buttons.map(b => ({...b})));
 
       setShowWarnShowModal(true);
     }, 500);
 
-    navigation.addListener('beforeRemove', e => {
-      if (e.data.action.type !== 'GO_BACK') {
-        navigation.dispatch(e.data.action);
-      } else {
-        e.preventDefault();
-        setActionShowModal(true);
+    const unsubscribe = navigation.addListener('beforeRemove', e => {
+      if (allowExit.current) {
+        return;
       }
+      e.preventDefault();
+      setActionShowModal(true);
     });
 
     return () => {
+      clearTimeout(initTimer);
+      unsubscribe();
       Orientation.unlockAllOrientations();
       FullScreenManager.immersiveModeOff();
     };
@@ -205,35 +214,27 @@ function CustomGamepadScreen({navigation, route}) {
 
   // Button drag
   const handleDrag = (name, x, y) => {
-    buttons.forEach(b => {
-      if (b.name === name) {
-        b.x = Math.round(x);
-        b.y = Math.round(y);
-      }
-    });
-    setButtons([...buttons]);
+    setButtons(previous => previous.map(b =>
+      b.name === name
+        ? {...b, x: Math.round(x), y: Math.round(y)}
+        : b
+    ));
   };
 
   // Button size change
   const handleChangeSize = scale => {
-    buttons.forEach(b => {
-      if (b.name === currentButton) {
-        b.scale = scale;
-      }
-    });
-    setButtons([...buttons]);
+    setButtons(previous => previous.map(b =>
+      b.name === currentButton ? {...b, scale} : b
+    ));
   };
 
   // Button show change
   const handleChangeShow = value => {
     console.log('handleChangeShow:', value);
     setCurrentShow(value);
-    buttons.forEach(b => {
-      if (b.name === currentButton) {
-        b.show = value;
-      }
-    });
-    setButtons([...buttons]);
+    setButtons(previous => previous.map(b =>
+      b.name === currentButton ? {...b, show: value} : b
+    ));
   };
 
   const background = {
@@ -245,11 +246,13 @@ function CustomGamepadScreen({navigation, route}) {
   const handleSave = () => {
     // console.log('buttons:', buttons);
     saveSettings(title, buttons);
-    navigation.navigate('Settings');
+    exitEditor();
   };
 
   const handleReset = () => {
-    setButtons([...defaultButtons]);
+    setButtons(defaultButtons.map(b => ({...b})));
+    setReloader(Date.now());
+    setActionShowModal(false);
   };
 
   const handleDelete = () => {
@@ -259,7 +262,7 @@ function CustomGamepadScreen({navigation, route}) {
       saveUserSettings(userSettings);
     }
     deleteSetting(title);
-    navigation.navigate('Settings');
+    exitEditor();
   };
 
   const renderWarningModal = () => {
@@ -299,6 +302,7 @@ function CustomGamepadScreen({navigation, route}) {
           contentContainerStyle={styles.modal}>
           <Card>
             <Card.Content>
+              <ScrollView style={{maxHeight: 220}}>
               <List.Section>
                 <List.Item
                   title={t('Save')}
@@ -310,6 +314,22 @@ function CustomGamepadScreen({navigation, route}) {
                   background={background}
                   onPress={() => handleReset()}
                 />
+                {buttons.filter(b => !b.show).map(button => (
+                  <List.Item
+                    key={button.name}
+                    title={`Restore ${button.name}`}
+                    left={props => <List.Icon {...props} icon="eye" />}
+                    onPress={() => {
+                      setButtons(previous => previous.map(b =>
+                        b.name === button.name
+                          ? {...b, show: true}
+                          : b
+                      ));
+                      setReloader(Date.now());
+                      setActionShowModal(false);
+                    }}
+                  />
+                ))}
                 {settings[title] && (
                   <List.Item
                     title={t('Delete')}
@@ -320,9 +340,10 @@ function CustomGamepadScreen({navigation, route}) {
                 <List.Item
                   title={t('Exit')}
                   background={background}
-                  onPress={() => navigation.navigate('VirtualGamepadSettings')}
+                  onPress={exitEditor}
                 />
               </List.Section>
+              </ScrollView>
             </Card.Content>
           </Card>
         </Modal>
@@ -392,7 +413,7 @@ function CustomGamepadScreen({navigation, route}) {
                 onShortPressRelease={() => {
                   setCurrentButton(button.name);
                   setCurrentScale(1);
-                  setCurrentShow(button.show || true);
+                  setCurrentShow(button.show !== false);
                   setShowModal(true);
                 }}
                 onDragRelease={event => {
@@ -417,7 +438,7 @@ function CustomGamepadScreen({navigation, route}) {
                 onShortPressRelease={() => {
                   setCurrentButton(button.name);
                   setCurrentScale(button.scale || 1);
-                  setCurrentShow(button.show || true);
+                  setCurrentShow(button.show !== false);
                   setShowModal(true);
                 }}
                 onDragRelease={event => {
@@ -439,11 +460,39 @@ function CustomGamepadScreen({navigation, route}) {
           }
         })}
       </>
+      <View style={styles.editorToolbar}>
+        <Button compact mode="outlined" onPress={exitEditor}>
+          Cancel
+        </Button>
+        <Button compact onPress={() => setActionShowModal(true)}>
+          Options
+        </Button>
+        <Button
+          compact
+          mode="contained"
+          disabled={!title || buttons.length === 0}
+          onPress={handleSave}>
+          Save & Exit
+        </Button>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  editorToolbar: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#20252b',
+    borderRadius: 12,
+    padding: 6,
+    gap: 6,
+    zIndex: 9999,
+    elevation: 20,
+  },
   container: {
     flex: 1,
   },

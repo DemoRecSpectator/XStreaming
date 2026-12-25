@@ -40,12 +40,23 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
       ),
     });
 
-    const _settings = getSettings();
-    setSettings(Object.keys(_settings));
+    const refreshProfiles = () => {
+      const profiles = Object.keys(getSettings());
+      const saved = getUserSettings();
 
-    const _userSettings = getUserSettings();
-    setUserSettings(_userSettings);
-    setValue(_userSettings.custom_virtual_gamepad || '');
+      setSettings(profiles);
+      setUserSettings(saved);
+      setValue(previous =>
+        profiles.includes(previous)
+          ? previous
+          : profiles.includes(saved.custom_virtual_gamepad)
+            ? saved.custom_virtual_gamepad
+            : ''
+      );
+    };
+
+    refreshProfiles();
+    return navigation.addListener('focus', refreshProfiles);
   }, [navigation]);
 
   const handleSave = () => {
