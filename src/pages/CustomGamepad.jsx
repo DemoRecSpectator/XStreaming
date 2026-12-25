@@ -32,6 +32,7 @@ const {
   getControlOpacity,
   getStickScale,
   getStickRadius,
+  constrainControl,
 } = require('../utils/controllerLayout');
 
 const {FullScreenManager} = NativeModules;
@@ -48,6 +49,11 @@ function CustomGamepadScreen({navigation, route}) {
   const [title, setTitle] = React.useState('');
   const [defaultButtons, setDefaultButtons] = React.useState([]);
   const [buttons, setButtons] = React.useState([]);
+  const [snapEnabled, setSnapEnabled] = React.useState(false);
+  const [canvasSize, setCanvasSize] = React.useState(null);
+
+  const getBounds = () =>
+    canvasSize || Dimensions.get('window');
   const [showActionModal, setActionShowModal] = React.useState(false);
   const [showWarnModal, setShowWarnShowModal] = React.useState(false);
   const [showModal, setShowModal] = React.useState(false);
@@ -204,11 +210,11 @@ function CustomGamepadScreen({navigation, route}) {
       ];
       if (_settings[_title]) {
         const exitButtons = _settings[_title];
-        setButtons(exitButtons.map(b => ({...b})));
+        setButtons(exitButtons.map(b => constrainControl(b, {width, height})));
       } else {
-        setButtons(_buttons.map(b => ({...b})));
+        setButtons(_buttons.map(b => constrainControl(b, {width, height})));
       }
-      setDefaultButtons(_buttons.map(b => ({...b})));
+      setDefaultButtons(_buttons.map(b => constrainControl(b, {width, height})));
 
       setShowWarnShowModal(true);
     }, 500);
@@ -233,7 +239,7 @@ function CustomGamepadScreen({navigation, route}) {
   const handleDrag = (name, x, y) => {
     setButtons(previous => previous.map(b =>
       b.name === name
-        ? {...b, x: Math.round(x), y: Math.round(y)}
+        ? constrainControl({...b, x, y}, getBounds(), snapEnabled)
         : b
     ));
   };
@@ -241,7 +247,7 @@ function CustomGamepadScreen({navigation, route}) {
   // Button size change
   const handleChangeSize = scale => {
     setButtons(previous => previous.map(b =>
-      b.name === currentButton ? {...b, scale} : b
+      b.name === currentButton ? constrainControl({...b, scale}, getBounds()) : b
     ));
   };
 
@@ -262,7 +268,7 @@ function CustomGamepadScreen({navigation, route}) {
 
   const handleSave = () => {
     // console.log('buttons:', buttons);
-    saveSettings(title, buttons);
+    saveSettings(title, buttons.map(b => constrainControl(b, getBounds())));
     exitEditor();
   };
 
@@ -309,7 +315,48 @@ function CustomGamepadScreen({navigation, route}) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+        <SafeAreaView
+      style={styles.container}
+      onLayout={event => {
+        const {width, height} = event.nativeEvent.layout;
+        setCanvasSize({width, height});
+      }}>
+      {snapEnabled && canvasSize && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {Array.from(
+            {length: Math.floor(canvasSize.width / 10)},
+            (_, i) => (
+              <View
+                key={`v-${i}`}
+                style={{
+                  position: 'absolute',
+                  left: i * 10,
+                  top: 0,
+                  bottom: 0,
+                  width: StyleSheet.hairlineWidth,
+                  backgroundColor: 'rgba(150,150,150,0.25)',
+                }}
+              />
+            ),
+          )}
+          {Array.from(
+            {length: Math.floor(canvasSize.height / 10)},
+            (_, i) => (
+              <View
+                key={`h-${i}`}
+                style={{
+                  position: 'absolute',
+                  top: i * 10,
+                  left: 0,
+                  right: 0,
+                  height: StyleSheet.hairlineWidth,
+                  backgroundColor: 'rgba(150,150,150,0.25)',
+                }}
+              />
+            ),
+          )}
+        </View>
+      )}
       {renderWarningModal()}
 
       <Portal>
@@ -495,7 +542,13 @@ function CustomGamepadScreen({navigation, route}) {
           }
         })}
       </>
-      <View style={styles.editorToolbar}>
+            <View style={styles.editorToolbar}>
+        <Button
+          compact
+          mode={snapEnabled ? 'contained' : 'outlined'}
+          onPress={() => setSnapEnabled(previous => !previous)}>
+          Grid {snapEnabled ? 'On' : 'Off'}
+        </Button>
         <Button compact mode="outlined" onPress={exitEditor}>
           Cancel
         </Button>
