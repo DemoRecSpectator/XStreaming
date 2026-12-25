@@ -5,6 +5,7 @@ import {useTranslation} from 'react-i18next';
 import {getSettings} from '../store/settingStore';
 
 const {BatteryModule} = NativeModules;
+const {formatMobileNetwork} = require('../utils/mobileOverlay');
 
 type Props = {
   performance: any;
@@ -17,6 +18,7 @@ const PerfPanel: React.FC<Props> = ({performance = {}}) => {
   const batteryInterval = React.useRef<any>(null);
 
   const isHorizon = settings.performance_style;
+  const networkLines: string[] = formatMobileNetwork(performance.mobile);
 
   React.useEffect(() => {
     const getBattery = () => {
@@ -101,6 +103,15 @@ const PerfPanel: React.FC<Props> = ({performance = {}}) => {
           <Text style={styles.text}>{renderBattery(battery)}</Text>
         </View>
       </View>
+      {networkLines.length > 0 && (
+        <View pointerEvents="none" style={styles.mobile}>
+          {networkLines.map((line, index) => (
+            <Text key={index} style={styles.text}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      )}
     </View>
   );
 };
@@ -133,6 +144,11 @@ const styles = StyleSheet.create({
   wrapperV: {
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     padding: 2,
+  },
+  mobile: {
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    padding: 3,
+    maxWidth: '100%',
   },
   text: {
     fontSize: 12,
