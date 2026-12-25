@@ -436,17 +436,27 @@ function StreamScreen({navigation, route}) {
           }
         });
     }
+    if (type === 'connectionOfferError') {
+      if (closingRef.current || isExiting) return;
+      Alert.alert('Stream connection failed', 'WebRTC offer: ' + String(message).slice(0, 240), [
+        {text: 'Close stream', onPress: handleExit},
+      ], {cancelable: false});
+      return;
+    }
     if (type === 'xcloudOfferReady') {
+      if (closingRef.current || isExiting || !streamApi) return;
       // log.info('receive client offer:', message);
       // sendSdp
       streamApi
         .sendSDPOffer(message)
         .then(sdpResponse => {
           log.info('sdpResponse.exchangeResponse:', sdpResponse);
+          if (closingRef.current) return;
           const sdpDetails = JSON.parse(sdpResponse.exchangeResponse);
           postData2Webview('sendSDPOfferEnd', sdpDetails);
         })
         .catch(e => {
+          if (closingRef.current) return;
           Alert.alert(t('Warning'), '[sendSDPOffer] fail:' + e, [
             {
               text: t('Confirm'),
@@ -484,8 +494,9 @@ function StreamScreen({navigation, route}) {
       return;
     }
     if (type === 'sendKeepalive') {
-      if (Platform.OS === 'ios') {
-        if (recoveryRef.current) recoveryRef.current.tick();
+      if (closingRef.current || isExiting || !streamApi) return;
+      if (Platform.OS === 'ios' && recoveryRef.current) {
+        recoveryRef.current.tick();
         return;
       }
       log.info('sendKeepalive');
@@ -940,7 +951,6 @@ function StreamScreen({navigation, route}) {
             mediaPlaybackRequiresUserAction={false}
             allowsFullscreenVideo={true}
             allowsInlineMediaPlayback={true}
-            allowsPictureInPictureMediaPlayback={true}
             androidLayerType={'hardware'}
             injectedJavaScriptObject={{
               settings,

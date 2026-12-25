@@ -224,100 +224,62 @@ export default class XcloudApi {
   }
 
   // sendSDPOffer
-  sendSDPOffer(sdpOffer) {
-    return new Promise((resolve, reject) => {
-      const body = JSON.stringify({
-        messageType: 'offer',
-        sdp: sdpOffer.sdp,
-        configuration: {
-          chatConfiguration: {
-            bytesPerSample: 2,
-            expectedClipDurationMs: 20,
-            format: {
-              codec: 'opus',
-              container: 'webm',
-            },
-            numChannels: 1,
-            sampleFrequencyHz: 24000,
+  async sendSDPOffer(sdpOffer) {
+    if (this.isStoped) throw new Error('SDP exchange cancelled');
+    if (!sdpOffer || typeof sdpOffer.sdp !== 'string' || !sdpOffer.sdp) {
+      throw new Error('Invalid local SDP offer');
+    }
+    const body = JSON.stringify({
+      messageType: 'offer',
+      sdp: sdpOffer.sdp,
+      configuration: {
+        chatConfiguration: {
+          bytesPerSample: 2,
+          expectedClipDurationMs: 20,
+          format: {
+            codec: 'opus',
+            container: 'webm',
           },
-          chat: {
-            minVersion: 1,
-            maxVersion: 1,
-          },
-          control: {
-            minVersion: 1,
-            maxVersion: 3,
-          },
-          input: {
-            minVersion: 1,
-            maxVersion: 8,
-          },
-          message: {
-            minVersion: 1,
-            maxVersion: 1,
-          },
+          numChannels: 1,
+          sampleFrequencyHz: 24000,
         },
-      });
-      axios
-        .post(
-          `${this.host}/v5/sessions/${this.type}/${this.sessionId}/sdp`,
-          body,
-          {
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-              Authorization: 'Bearer ' + this.gsToken,
-            },
-          },
-        )
-        .then(() => {
-          // The first post for SDP did not return, so a GET request for SDP response needs to be initiated.
-          axios
-            .get(
-              `${this.host}/v5/sessions/${this.type}/${this.sessionId}/sdp`,
-              {
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: 'Bearer ' + this.gsToken,
-                },
-              },
-            )
-            .then(res => {
-              log.info('[sendSDPOffer] res.data:', res.data);
-              if (res.data.exchangeResponse) {
-                resolve(res.data);
-              } else {
-                const checkInterval = setInterval(() => {
-                  if (this.isStoped) {
-                    clearInterval(checkInterval);
-                    return;
-                  }
-                  axios
-                    .get(
-                      `${this.host}/v5/sessions/${this.type}/${this.sessionId}/sdp`,
-                      {
-                        headers: {
-                          'Content-Type': 'application/json',
-                          Authorization: 'Bearer ' + this.gsToken,
-                        },
-                      },
-                    )
-                    .then(res2 => {
-                      if (res2.data.exchangeResponse) {
-                        resolve(res2.data);
-                        clearInterval(checkInterval);
-                      }
-                    })
-                    .catch(e => {
-                      reject(e);
-                      clearInterval(checkInterval);
-                    });
-                }, 1000);
-              }
-              // resolve(sdpResponse.exchangeResponse);
-            });
-        });
+        chat: {
+          minVersion: 1,
+          maxVersion: 1,
+        },
+        control: {
+          minVersion: 1,
+          maxVersion: 3,
+        },
+        input: {
+          minVersion: 1,
+          maxVersion: 8,
+        },
+        message: {
+          minVersion: 1,
+          maxVersion: 1,
+        },
+      },
     });
+    const url = `${this.host}/v5/sessions/${this.type}/${this.sessionId}/sdp`;
+    const headers = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + this.gsToken,
+    };
+    const deadline = Date.now() + 45000;
+    const requestOptions = () => ({
+      headers,
+      timeout: Math.max(1, Math.min(15000, deadline - Date.now())),
+    });
+    await axios.post(url, body, requestOptions());
+    while (!this.isStoped && Date.now() < deadline) {
+      const response = await axios.get(url, requestOptions());
+      if (this.isStoped) break;
+      if (response.data?.exchangeResponse) return response.data;
+      await new Promise(resolve => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
+    }
+    throw new Error(this.isStoped ? 'SDP exchange cancelled' : 'Xbox SDP response timed out');
   }
 
   checkIceResponse() {
