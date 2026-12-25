@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
 
     steps:
@@ -68,3 +68,4 @@ jobs:
           name: ios-build-log
           path: ios/build.log
           if-no-files-found: ignore
+
