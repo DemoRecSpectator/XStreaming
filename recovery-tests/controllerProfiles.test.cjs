@@ -1,0 +1,12 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {validateName, changeProfile} = require('../src/utils/controllerProfiles');
+const profiles = {Game: [{name:'A', x:1}]};
+test('empty names rejected', () => assert.ok(validateName(profiles, '  ')));
+test('case insensitive collisions rejected', () => assert.ok(validateName(profiles, ' game ')));
+test('reserved names rejected', () => assert.ok(validateName(profiles, '__proto__')));
+test('copy preserves original and clones controls', () => { const next = changeProfile(profiles,'Game',' Copy ',false); next.Copy[0].x=2; assert.equal(profiles.Game[0].x,1); assert.ok(next.Game); });
+test('rename removes old key', () => {const next=changeProfile(profiles,'Game','New',true); assert.deepEqual(next,{New:profiles.Game});});
+test('case only rename allowed', () => assert.ok(changeProfile(profiles,'Game','game',true).game));
+test('missing source rejected', () => assert.throws(()=>changeProfile(profiles,'Missing','New',false)));
+test('collision cannot overwrite', () => assert.throws(()=>changeProfile({...profiles, Other:[]},'Game','Other',true)));

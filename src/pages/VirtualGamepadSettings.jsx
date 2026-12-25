@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, View, ScrollView} from 'react-native';
+import {StyleSheet, View, ScrollView, Alert} from 'react-native';
 import {
   Button,
   IconButton,
@@ -17,11 +17,13 @@ import {
   getSettings as getUserSettings,
   saveSettings as saveUserSettings,
 } from '../store/settingStore';
-import {getSettings} from '../store/gamepadStore';
+import {getSettings, copyProfile, deleteSetting} from '../store/gamepadStore';
+const {validateName} = require('../utils/controllerProfiles');
 
 function VirtualGamepadSettingsScreen({navigation, route}) {
   const {t} = useTranslation();
   const [value, setValue] = React.useState('');
+  const [mode, setMode] = React.useState('new');
   const [name, setName] = React.useState('');
   const [userSettings, setUserSettings] = React.useState({});
   const [settings, setSettings] = React.useState([]);
@@ -34,6 +36,8 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
           icon="plus"
           size={28}
           onPress={() => {
+            setMode('new');
+            setName('');
             setShowAddModal(true);
           }}
         />
@@ -60,9 +64,9 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
   }, [navigation]);
 
   const handleSave = () => {
-    userSettings.custom_virtual_gamepad = value;
-    setUserSettings(userSettings);
-    saveUserSettings(userSettings);
+    const saved = {...getUserSettings(), custom_virtual_gamepad: value};
+    setUserSettings(saved);
+    saveUserSettings(saved);
     navigation.goBack();
   };
 
@@ -72,12 +76,43 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
 
   const onChangeText = text => setName(text);
 
-  let errorText = '';
-  let isError = false;
-  if (!name.trim()) {
-    isError = true;
-    errorText = t('Name can not be empty');
-  }
+  const errorText = validateName(getSettings(), name, mode === 'rename' ? value : undefined);
+  const isError = !!errorText;
+  const manage = kind => {
+    setMode(kind);
+    setName(kind === 'rename' ? value : value + ' Copy');
+    setShowAddModal(true);
+  };
+  const remove = () => Alert.alert('Delete profile?', value, [
+    {text: 'Cancel', style: 'cancel'},
+    {text: 'Delete', style: 'destructive', onPress: () => {
+      deleteSetting(value);
+      const saved = getUserSettings();
+      if (saved.custom_virtual_gamepad === value) saveUserSettings({...saved, custom_virtual_gamepad: ''});
+      setSettings(Object.keys(getSettings()));
+      setValue('');
+    }},
+  ]);
+  const confirm = () => {
+    const target = name.trim();
+    const error = validateName(getSettings(), target, mode === 'rename' ? value : undefined);
+    if (error) { Alert.alert(error); return; }
+    if (mode === 'new') {
+      setShowAddModal(false);
+      navigation.navigate('CustomGamepad', {name: target, createNew: true});
+      return;
+    }
+    try {
+      copyProfile(value, target, mode === 'rename');
+      const saved = getUserSettings();
+      if (mode === 'rename' && saved.custom_virtual_gamepad === value) {
+        saveUserSettings({...saved, custom_virtual_gamepad: target});
+      }
+      setSettings(Object.keys(getSettings()));
+      setValue(target);
+      setShowAddModal(false);
+    } catch (error) { Alert.alert('Profile error', String(error.message)); }
+  };
 
   return (
     <View style={styles.container}>
@@ -88,7 +123,7 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
           contentContainerStyle={styles.modal}>
           <Card>
             <Card.Content>
-              <TextInput label="" value={name} onChangeText={onChangeText} />
+              <TextInput label={mode === 'new' ? 'New profile' : mode === 'rename' ? 'Rename profile' : 'Duplicate profile'} value={name} onChangeText={onChangeText} />
               <HelperText type="error" visible={isError}>
                 {errorText}
               </HelperText>
@@ -96,14 +131,8 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
               <Button
                 mode="contained"
                 style={{marginTop: 20}}
-                onPress={() => {
-                  if (!isError) {
-                    setShowAddModal(false);
-                    setTimeout(() => {
-                      navigation.navigate('CustomGamepad', {name});
-                    }, 300);
-                  }
-                }}>
+                disabled={isError}
+                onPress={confirm}>
                 {t('Confirm')}
               </Button>
             </Card.Content>
@@ -116,6 +145,13 @@ function VirtualGamepadSettingsScreen({navigation, route}) {
           <Text>{t('Customize buttons of virtual gamepad')}</Text>
         </View>
         <Divider />
+        {value !== '' && (
+          <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center'}}>
+            <Button onPress={() => manage('rename')}>Rename</Button>
+            <Button onPress={() => manage('copy')}>Duplicate</Button>
+            <Button onPress={remove}>Delete</Button>
+          </View>
+        )}
 
         <RadioButton.Group onValueChange={val => setValue(val)} value={value}>
           <RadioButton.Item label={t('Default')} value={''} />

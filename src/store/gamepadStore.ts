@@ -56,3 +56,9 @@ export const getSettings = (): any => {
     return defaultSettings;
   }
 };
+
+const {changeProfile} = require('../utils/controllerProfiles');
+export const copyProfile = (source: string, name: string, rename: boolean) => {
+  const next = changeProfile(getSettings(), source, name, rename);
+  storage.set(STORE_KEY, JSON.stringify(next));
+};

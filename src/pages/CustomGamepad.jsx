@@ -1,6 +1,7 @@
 import React from 'react';
 import Orientation from 'react-native-orientation-locker';
 import {
+  Alert,
   SafeAreaView,
   StyleSheet,
   NativeModules,
@@ -356,6 +357,11 @@ function CustomGamepadScreen({navigation, route}) {
 
   const handleSave = () => {
     // console.log('buttons:', buttons);
+    if (!title || !buttons.length) return;
+    if (route.params?.createNew && Object.prototype.hasOwnProperty.call(getSettings(), title)) {
+      Alert.alert('Profile already exists', 'Choose another name to avoid overwriting it.');
+      return;
+    }
     saveSettings(title, buttons.map(b => constrainControl(b, getBounds())));
     exitEditor();
   };
@@ -506,7 +512,10 @@ function CustomGamepadScreen({navigation, route}) {
                   <List.Item
                     title={t('Delete')}
                     background={background}
-                    onPress={() => handleDelete()}
+                    onPress={() => Alert.alert('Delete profile?', title, [
+                      {text: 'Cancel', style: 'cancel'},
+                      {text: 'Delete', style: 'destructive', onPress: handleDelete},
+                    ])}
                   />
                 )}
                 <List.Item
