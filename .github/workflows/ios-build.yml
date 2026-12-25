@@ -38,8 +38,8 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Test background recovery
-        run: node --test recovery-tests/backgroundRecovery.test.cjs
+      - name: Test all regression cases
+        run: node --test recovery-tests/*.test.cjs
 
       - name: Generate iOS JavaScript bundle
         run: |
@@ -84,21 +84,28 @@ jobs:
           test -s "$APP/$EXECUTABLE"
           test -s "$APP/main.jsbundle"
 
+          for ASSET in index-BYf5eIF2.js index-legacy-pVIc8gtX.js; do
+            BUILT_ASSET=$(find "$APP" -type f -name "$ASSET" -print -quit)
+            test -n "$BUILT_ASSET"
+            cmp "$BUILT_ASSET" "ios/XStreaming/Resources/stream/assets/$ASSET"
+            echo "Verified streaming asset: $ASSET"
+          done
+
           mkdir -p dist/Payload
           ditto "$APP" "dist/Payload/XStreaming.app"
 
           cd dist
-          /usr/bin/zip -qry PeaSyo-Background-Fix-V1.ipa Payload
+          /usr/bin/zip -qry PeaSyo-V2-Diagnostic.ipa Payload
 
-          unzip -t PeaSyo-Background-Fix-V1.ipa
-          shasum -a 256 PeaSyo-Background-Fix-V1.ipa
-          ls -lh PeaSyo-Background-Fix-V1.ipa
+          unzip -t PeaSyo-V2-Diagnostic.ipa
+          shasum -a 256 PeaSyo-V2-Diagnostic.ipa
+          ls -lh PeaSyo-V2-Diagnostic.ipa
 
       - name: Upload PeaSyo IPA
         uses: actions/upload-artifact@v4
         with:
-          name: PeaSyo-Background-Fix-V1
-          path: dist/PeaSyo-Background-Fix-V1.ipa
+          name: PeaSyo-V2-Diagnostic
+          path: dist/PeaSyo-V2-Diagnostic.ipa
           if-no-files-found: error
           retention-days: 14
 
