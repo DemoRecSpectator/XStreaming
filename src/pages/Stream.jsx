@@ -41,6 +41,7 @@ const log = debugFactory('StreamScreen');
 
 const CONNECTED = 'connected';
 const {createBackgroundRecovery} = require('../utils/backgroundRecovery');
+const {createGamepadBridge} = require('../utils/gamepadBridge');
 
 const gpState = {
   A: 0,
@@ -300,6 +301,11 @@ function StreamScreen({navigation, route}) {
   });
 
   const webviewRef = React.useRef(null);
+  const gamepadBridge = React.useRef(null);
+
+  if (!gamepadBridge.current) {
+    gamepadBridge.current = createGamepadBridge();
+  }
   const recoveryRef = React.useRef(null);
   const closingRef = React.useRef(false);
 
@@ -311,6 +317,7 @@ function StreamScreen({navigation, route}) {
       send: () => streamApi.sendKeepalive(10000),
       inject: script => webviewRef.current?.injectJavaScript(script),
       neutral: () => {
+        gamepadBridge.current.reset();
         Object.keys(gpState).forEach(key => { gpState[key] = 0; });
         webviewRef.current?.postMessage(JSON.stringify({type: 'gamepad', value: gpState}));
       },
@@ -388,7 +395,15 @@ function StreamScreen({navigation, route}) {
   };
 
   const postData2Webview = (type, value) => {
-    if (Platform.OS === 'ios' && type === 'gamepad' && AppState.currentState !== 'active') return;
+    if (Platform.OS === 'ios' && type === 'gamepad') {
+      if (AppState.currentState !== 'active') {
+        gamepadBridge.current.reset();
+        return;
+      }
+
+      gamepadBridge.current.send(webviewRef.current, value);
+      return;
+    }
     webviewRef.current &&
       webviewRef.current.postMessage(JSON.stringify({type, value}));
   };
@@ -402,6 +417,7 @@ function StreamScreen({navigation, route}) {
       Alert.alert(message);
     }
     if (type === 'xcloudReady') {
+      gamepadBridge.current.reset();
       const _settings = getSettings();
       log.info('Get localSettings:', _settings);
 
