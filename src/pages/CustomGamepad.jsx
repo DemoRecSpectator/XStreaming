@@ -46,6 +46,7 @@ const {
 } = require('../utils/controllerHistory');
 
 const {createPreviewInput, updatePreviewInput} = require('../utils/controllerPreview');
+const {presets, makePreset} = require('../utils/controllerPresets');
 const PreviewController = React.memo(CustomVirtualGamepad);
 const {FullScreenManager} = NativeModules;
 
@@ -106,6 +107,7 @@ function CustomGamepadScreen({navigation, route}) {
     canvasSize || Dimensions.get('window');
   const [showActionModal, setActionShowModal] = React.useState(false);
   const [showWarnModal, setShowWarnShowModal] = React.useState(false);
+  const [showPresets, setShowPresets] = React.useState(false);
   const [showAddControls, setShowAddControls] = React.useState(false);
   const [reloader, setReloader] = React.useState(Date.now());
 
@@ -366,6 +368,13 @@ function CustomGamepadScreen({navigation, route}) {
     exitEditor();
   };
 
+  const applyPreset = id => {
+    clearSelection();
+    setButtons(makePreset(id, getBounds()));
+    setReloader(previous => previous + 1);
+    setShowPresets(false);
+  };
+
   const handleReset = () => {
     clearSelection();
     setButtons(defaultButtons.map(b => ({...b})));
@@ -488,6 +497,10 @@ function CustomGamepadScreen({navigation, route}) {
                   onPress={() => handleSave()}
                 />
                 <List.Item
+                  title="Presets"
+                  onPress={() => {setActionShowModal(false); setShowPresets(true);}}
+                />
+                <List.Item
                   title={t('Reset')}
                   background={background}
                   onPress={() => handleReset()}
@@ -525,6 +538,23 @@ function CustomGamepadScreen({navigation, route}) {
                 />
               </List.Section>
               </ScrollView>
+            </Card.Content>
+          </Card>
+        </Modal>
+      </Portal>
+
+      <Portal>
+        <Modal visible={showPresets} onDismiss={() => setShowPresets(false)}
+          contentContainerStyle={[styles.modal, {marginLeft:'20%', marginRight:'20%'}]}>
+          <Card>
+            <Card.Title title="Controller presets" />
+            <Card.Content>
+              <Text>Replaces the current draft. Undo restores your previous layout.</Text>
+              <ScrollView style={{maxHeight:160}}>
+                {presets.map(p => <List.Item key={p.id} title={p.title}
+                  description={p.description} onPress={() => applyPreset(p.id)} />)}
+              </ScrollView>
+              <Button onPress={() => setShowPresets(false)}>Cancel</Button>
             </Card.Content>
           </Card>
         </Modal>
