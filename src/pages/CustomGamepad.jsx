@@ -13,7 +13,6 @@ import {
   Modal,
   Card,
   List,
-  RadioButton,
   Button,
   Text,
   Divider,
@@ -32,6 +31,7 @@ const {
   getControlOpacity,
   getStickScale,
   getStickRadius,
+  getControlSize,
   constrainControl,
 } = require('../utils/controllerLayout');
 
@@ -74,15 +74,17 @@ function CustomGamepadScreen({navigation, route}) {
     canvasSize || Dimensions.get('window');
   const [showActionModal, setActionShowModal] = React.useState(false);
   const [showWarnModal, setShowWarnShowModal] = React.useState(false);
-  const [showModal, setShowModal] = React.useState(false);
+  const [showAddControls, setShowAddControls] = React.useState(false);
   const [reloader, setReloader] = React.useState(Date.now());
 
   const handleUndo = () => {
+    setCurrentButton('');
     setHistory(undoHistory);
     setReloader(previous => previous + 1);
   };
 
   const handleRedo = () => {
+    setCurrentButton('');
     setHistory(redoHistory);
     setReloader(previous => previous + 1);
   };
@@ -100,7 +102,33 @@ function CustomGamepadScreen({navigation, route}) {
       b.name === currentButton ? {...b, opacity} : b
     ));
   };
-  const [currentShow, setCurrentShow] = React.useState(true);
+  const selectedControl = buttons.find(
+    b => b.name === currentButton && b.show
+  );
+
+  const selectControl = button => {
+    setCurrentButton(button.name);
+    setCurrentScale(
+      button.name === 'LeftStick' || button.name === 'RightStick'
+        ? getStickScale(button)
+        : button.scale || 1
+    );
+    setCurrentOpacity(getControlOpacity(button));
+  };
+
+  const clearSelection = () => {
+    setCurrentButton('');
+  };
+
+  const previewControl = button => {
+    if (button.name !== currentButton) return button;
+
+    return constrainControl({
+      ...button,
+      scale: currentScale,
+      opacity: currentOpacity,
+    }, getBounds());
+  };
 
   React.useEffect(() => {
     const _settings = getSettings();
@@ -244,7 +272,7 @@ function CustomGamepadScreen({navigation, route}) {
       }
       setDefaultButtons(_buttons.map(b => constrainControl(b, {width, height})));
 
-      setShowWarnShowModal(true);
+      setShowWarnShowModal(false);
     }, 500);
 
     const unsubscribe = navigation.addListener('beforeRemove', e => {
@@ -282,7 +310,7 @@ function CustomGamepadScreen({navigation, route}) {
   // Button show change
   const handleChangeShow = value => {
     console.log('handleChangeShow:', value);
-    setCurrentShow(value);
+    if (!value) setCurrentButton('');
     setButtons(previous => previous.map(b =>
       b.name === currentButton ? {...b, show: value} : b
     ));
@@ -301,6 +329,7 @@ function CustomGamepadScreen({navigation, route}) {
   };
 
   const handleReset = () => {
+    clearSelection();
     setButtons(defaultButtons.map(b => ({...b})));
     setReloader(Date.now());
     setActionShowModal(false);
@@ -443,71 +472,45 @@ function CustomGamepadScreen({navigation, route}) {
 
       <Portal>
         <Modal
-          visible={showModal}
-          onDismiss={() => {
-            setShowModal(false);
-          }}
+          visible={showAddControls}
+          onDismiss={() => setShowAddControls(false)}
           contentContainerStyle={styles.modal}>
           <Card>
+            <Card.Title title="Add Control" />
             <Card.Content>
-              {(
-                  <>
-                    <View style={styles.title}>
-                      <Text>{t('Size')}</Text>
-                      <Divider style={styles.divider} />
-                    </View>
-                    <Slider
-                      value={currentScale}
-                      minimumValue={editingStick ? 0.5 : 1}
-                      maximumValue={editingStick ? 1.8 : 4}
-                      step={0.1}
-                      onValueChange={setCurrentScale}
-                      onSlidingComplete={val => {
-                        setCurrentScale(val);
-                        handleChangeSize(val);
-                        setReloader(previous => previous + 1);
-                      }}
-                      lowerLimit={editingStick ? 0.5 : 1}
-                      minimumTrackTintColor="#107C10"
-                      maximumTrackTintColor="grey"
-                    />
-                  </>
+              <ScrollView style={{maxHeight: 180}}>
+                {buttons.filter(b => !b.show).length === 0 && (
+                  <Text>All controls are already displayed.</Text>
                 )}
-
-              <View style={styles.title}>
-                <Text>
-                  Opacity: {Math.round(currentOpacity * 100)}%
-                </Text>
-                <Divider style={styles.divider} />
-              </View>
-              <Slider
-                value={currentOpacity}
-                minimumValue={0.1}
-                maximumValue={1}
-                step={0.05}
-                onValueChange={setCurrentOpacity}
-                onSlidingComplete={handleChangeOpacity}
-                minimumTrackTintColor="#107C10"
-                maximumTrackTintColor="grey"
-              />
-
-              <View style={styles.title}>
-                <Text>{t('Show')}</Text>
-                <Divider style={styles.divider} />
-              </View>
-              <RadioButton.Group
-                onValueChange={val => handleChangeShow(val)}
-                value={currentShow}>
-                <RadioButton.Item label={'Display'} value={true} />
-                <RadioButton.Item label={'Hide'} value={false} />
-              </RadioButton.Group>
+                {buttons.filter(b => !b.show).map(button => (
+                  <List.Item
+                    key={button.name}
+                    title={button.name}
+                    left={props => <List.Icon {...props} icon="plus" />}
+                    onPress={() => {
+                      setButtons(previous => previous.map(b =>
+                        b.name === button.name
+                          ? constrainControl({...b, show: true}, getBounds())
+                          : b
+                      ));
+                      selectControl(button);
+                      setReloader(previous => previous + 1);
+                      setShowAddControls(false);
+                    }}
+                  />
+                ))}
+              </ScrollView>
+              <Button onPress={() => setShowAddControls(false)}>
+                Close
+              </Button>
             </Card.Content>
           </Card>
         </Modal>
       </Portal>
 
       <>
-        {buttons.map(button => {
+        {buttons.map(savedButton => {
+          const button = previewControl(savedButton);
           if (button.name === 'LeftStick' || button.name === 'RightStick') {
             if (!button.show) {
               return null;
@@ -521,11 +524,7 @@ function CustomGamepadScreen({navigation, route}) {
                 renderColor={`rgba(255,255,255,${getControlOpacity(button)})`}
                 isCircle
                 onShortPressRelease={() => {
-                  setCurrentButton(button.name);
-                  setCurrentScale(getStickScale(button));
-                  setCurrentOpacity(getControlOpacity(button));
-                  setCurrentShow(button.show !== false);
-                  setShowModal(true);
+                  selectControl(button);
                 }}
                 onDragRelease={event => {
                   handleDrag(
@@ -547,11 +546,7 @@ function CustomGamepadScreen({navigation, route}) {
                 y={button.y}
                 key={button.name + reloader}
                 onShortPressRelease={() => {
-                  setCurrentButton(button.name);
-                  setCurrentScale(button.scale || 1);
-                  setCurrentOpacity(getControlOpacity(button));
-                  setCurrentShow(button.show !== false);
-                  setShowModal(true);
+                  selectControl(button);
                 }}
                 onDragRelease={event => {
                   handleDrag(
@@ -574,6 +569,12 @@ function CustomGamepadScreen({navigation, route}) {
         })}
       </>
             <View style={styles.editorToolbar}>
+        <Button
+          compact
+          icon="plus"
+          onPress={() => setShowAddControls(true)}>
+          Control
+        </Button>
         <Button
           compact
           icon="undo"
@@ -608,11 +609,129 @@ function CustomGamepadScreen({navigation, route}) {
           Save & Exit
         </Button>
       </View>
+      {selectedControl && (() => {
+        const preview = previewControl(selectedControl);
+        const size = getControlSize(preview);
+
+        return (
+          <>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.selectionOutline,
+                {
+                  left: preview.x,
+                  top: preview.y,
+                  width: size.width,
+                  height: size.height,
+                },
+              ]}
+            />
+            <View style={styles.controlPanel}>
+              <Text style={styles.panelTitle}>
+                {currentButton}
+              </Text>
+
+              <View style={styles.sliderGroup}>
+                <Text style={styles.panelLabel}>
+                  Size {Math.round(currentScale * 100)}%
+                </Text>
+                <Slider
+                  style={styles.panelSlider}
+                  value={currentScale}
+                  minimumValue={editingStick ? 0.5 : 1}
+                  maximumValue={editingStick ? 1.8 : 4}
+                  step={0.1}
+                  onValueChange={setCurrentScale}
+                  onSlidingComplete={val => {
+                    setCurrentScale(val);
+                    handleChangeSize(val);
+                    setReloader(previous => previous + 1);
+                  }}
+                  minimumTrackTintColor="#4ade80"
+                  maximumTrackTintColor="#64748b"
+                />
+              </View>
+
+              <View style={styles.sliderGroup}>
+                <Text style={styles.panelLabel}>
+                  Opacity {Math.round(currentOpacity * 100)}%
+                </Text>
+                <Slider
+                  style={styles.panelSlider}
+                  value={currentOpacity}
+                  minimumValue={0.1}
+                  maximumValue={1}
+                  step={0.05}
+                  onValueChange={setCurrentOpacity}
+                  onSlidingComplete={handleChangeOpacity}
+                  minimumTrackTintColor="#4ade80"
+                  maximumTrackTintColor="#64748b"
+                />
+              </View>
+
+              <Button
+                compact
+                textColor="#fca5a5"
+                onPress={() => handleChangeShow(false)}>
+                Hide
+              </Button>
+              <Button
+                compact
+                mode="contained"
+                onPress={clearSelection}>
+                Done
+              </Button>
+            </View>
+          </>
+        );
+      })()}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  selectionOutline: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: '#4ade80',
+    borderStyle: 'dashed',
+    borderRadius: 6,
+    zIndex: 100,
+  },
+  controlPanel: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
+    maxWidth: '96%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+    gap: 6,
+    borderRadius: 12,
+    backgroundColor: '#20252b',
+    zIndex: 9999,
+    elevation: 20,
+  },
+  panelTitle: {
+    color: '#4ade80',
+    fontWeight: 'bold',
+    marginHorizontal: 6,
+  },
+  panelLabel: {
+    color: '#ffffff',
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  sliderGroup: {
+    width: 125,
+  },
+  panelSlider: {
+    width: '100%',
+    height: 30,
+  },
   editorToolbar: {
     position: 'absolute',
     top: 8,
