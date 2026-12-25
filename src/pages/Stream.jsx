@@ -10,6 +10,7 @@ import {
   Dimensions,
   ToastAndroid,
   Platform,
+  AppState,
 } from 'react-native';
 import {
   Portal,
@@ -39,6 +40,7 @@ import {GAMEPAD_MAPING} from '../common';
 const log = debugFactory('StreamScreen');
 
 const CONNECTED = 'connected';
+const {createBackgroundRecovery} = require('../utils/backgroundRecovery');
 
 const gpState = {
   A: 0,
@@ -194,6 +196,7 @@ function StreamScreen({navigation, route}) {
       controllerEventListener.current = eventEmitter.addListener(
         'onController',
         params => {
+          if (Platform.OS === 'ios' && AppState.currentState !== 'active') return;
           console.log('native controller:', params);
           const {
             buttonFlags,
@@ -291,6 +294,30 @@ function StreamScreen({navigation, route}) {
   });
 
   const webviewRef = React.useRef(null);
+  const recoveryRef = React.useRef(null);
+  const closingRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (Platform.OS !== 'ios' || !streamApi || connectState !== CONNECTED || isExiting || closingRef.current) return;
+
+    const recovery = createBackgroundRecovery({
+      appState: AppState,
+      send: () => streamApi.sendKeepalive(10000),
+      inject: script => webviewRef.current?.injectJavaScript(script),
+      neutral: () => {
+        Object.keys(gpState).forEach(key => { gpState[key] = 0; });
+        webviewRef.current?.postMessage(JSON.stringify({type: 'gamepad', value: gpState}));
+      },
+      report: message => log.info('[background]', message),
+    });
+
+    recoveryRef.current = recovery;
+
+    return () => {
+      recovery.stop();
+      if (recoveryRef.current === recovery) recoveryRef.current = null;
+    };
+  }, [streamApi, connectState, isExiting]);
 
   const handlePowerOff = async () => {
     const webApi = new WebApi(webToken);
@@ -317,6 +344,8 @@ function StreamScreen({navigation, route}) {
     if (isExiting) {
       return;
     }
+    closingRef.current = true;
+    recoveryRef.current?.stop();
     setIsExiting(true);
     streamApi.stopStream().then(() => {
       if (needPoweroff) {
@@ -334,6 +363,8 @@ function StreamScreen({navigation, route}) {
   };
 
   const handleTimeoutExit = () => {
+    closingRef.current = true;
+    recoveryRef.current?.stop();
     streamApi.stopStream().then(() => {
       authentication._tokenStore &&
         authentication._tokenStore.clearTokenUpdateTime();
@@ -351,6 +382,7 @@ function StreamScreen({navigation, route}) {
   };
 
   const postData2Webview = (type, value) => {
+    if (Platform.OS === 'ios' && type === 'gamepad' && AppState.currentState !== 'active') return;
     webviewRef.current &&
       webviewRef.current.postMessage(JSON.stringify({type, value}));
   };
@@ -447,7 +479,15 @@ function StreamScreen({navigation, route}) {
           ]);
         });
     }
+    if (type === 'backgroundRecovery') {
+      log.info('[background media]', JSON.stringify(message));
+      return;
+    }
     if (type === 'sendKeepalive') {
+      if (Platform.OS === 'ios') {
+        if (recoveryRef.current) recoveryRef.current.tick();
+        return;
+      }
       log.info('sendKeepalive');
       streamApi
         .sendKeepalive()
@@ -648,6 +688,8 @@ function StreamScreen({navigation, route}) {
   };
 
   const requestExit = () => {
+    closingRef.current = true;
+    recoveryRef.current?.stop();
     setShowPerformance(false);
     setShowVirtualGamepad(false);
     postData2Webview('disconnect', {});
@@ -902,6 +944,7 @@ function StreamScreen({navigation, route}) {
             mediaPlaybackRequiresUserAction={false}
             allowsFullscreenVideo={true}
             allowsInlineMediaPlayback={true}
+            allowsPictureInPictureMediaPlayback={true}
             androidLayerType={'hardware'}
             injectedJavaScriptObject={{
               settings,

@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Test background recovery
+        run: node --test recovery-tests/backgroundRecovery.test.cjs
+
       - name: Generate iOS JavaScript bundle
         run: |
           yarn bundle:ios

@@ -505,13 +505,14 @@ export default class XcloudApi {
     });
   }
 
-  sendKeepalive() {
+  sendKeepalive(timeout = 0) {
     return new Promise((resolve, reject) => {
       axios
         .post(
           `${this.host}/v5/sessions/${this.type}/${this.sessionId}/keepalive`,
           {},
           {
+            timeout,
             headers: {
               'Content-Type': 'application/json',
               Authorization: 'Bearer ' + this.gsToken,
