@@ -1,0 +1,79 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {radialMovement} = require('../src/utils/joystickMovement');
+
+const source = fs.readFileSync(
+  path.join(__dirname, '../src/pages/Stream.jsx'), 'utf8'
+).replace(/\r\n/g, '\n');
+
+const marker = '  const handleStickMove = (id, data) => {';
+const from = source.indexOf(marker);
+const to = source.indexOf('\n  };', from);
+
+assert.ok(from >= 0 && to > from);
+
+const handle = new Function(
+  'id', 'data', 'gpState', 'isRightstickMoving',
+  source.slice(from + marker.length, to)
+);
+
+for (const [id, name] of [['left', 'Left'], ['right', 'Right']]) {
+  for (const [direction, dy] of [['up', -50], ['down', 50]]) {
+    test(id + ' stick ' + direction, () => {
+      const state = {};
+
+      handle(id, {
+        type: 'move',
+        dist: radialMovement(0, dy, 50)
+      }, state, {current: false});
+
+      assert.equal(state[name + 'ThumbYAxis'], dy / 50);
+    });
+  }
+}
+
+test('horizontal directions remain unchanged', () => {
+  for (const [id, name] of [['left', 'Left'], ['right', 'Right']]) {
+    for (const x of [-50, 50]) {
+      const state = {};
+
+      handle(id, {
+        type: 'move',
+        dist: radialMovement(x, 0, 50)
+      }, state, {current: false});
+
+      assert.equal(state[name + 'ThumbXAxis'], x / 50);
+    }
+  }
+});
+
+test('both sticks return to neutral on stop', () => {
+  const state = {};
+  const moving = {current: true};
+
+  for (const [id, name] of [['left', 'Left'], ['right', 'Right']]) {
+    handle(id, {
+      type: 'stop',
+      dist: {x: 1, y: -1}
+    }, state, moving);
+
+    assert.equal(state[name + 'ThumbXAxis'], 0);
+    assert.equal(state[name + 'ThumbYAxis'], 0);
+  }
+
+  assert.equal(moving.current, false);
+});
+
+test('diagonal movement retains correct axis signs', () => {
+  const state = {};
+
+  handle('left', {
+    type: 'move',
+    dist: radialMovement(50, -50, 50)
+  }, state, {current: false});
+
+  assert.ok(state.LeftThumbXAxis > 0);
+  assert.ok(state.LeftThumbYAxis < 0);
+});

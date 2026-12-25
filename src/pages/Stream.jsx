@@ -679,10 +679,10 @@ function StreamScreen({navigation, route}) {
         isRightstickMoving.current = false;
       }
       gpState.RightThumbXAxis = Number(leveledX);
-      gpState.RightThumbYAxis = Number(-leveledY);
+      gpState.RightThumbYAxis = Number(leveledY);
     } else {
       gpState.LeftThumbXAxis = Number(leveledX);
-      gpState.LeftThumbYAxis = Number(-leveledY);
+      gpState.LeftThumbYAxis = Number(leveledY);
     }
   };
 
