@@ -21,6 +21,8 @@ import {useTranslation} from 'react-i18next';
 import Draggable from 'react-native-draggable';
 import Slider from '@react-native-community/slider';
 import GamepadButton from '../components/CustomGamepad/Button';
+import CustomVirtualGamepad from '../components/CustomVirtualGamepad';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {getSettings, saveSettings, deleteSetting} from '../store/gamepadStore';
 import {
   getSettings as getUserSettings,
@@ -42,6 +44,8 @@ const {
   redoHistory,
 } = require('../utils/controllerHistory');
 
+const {createPreviewInput, updatePreviewInput} = require('../utils/controllerPreview');
+const PreviewController = React.memo(CustomVirtualGamepad);
 const {FullScreenManager} = NativeModules;
 
 function CustomGamepadScreen({navigation, route}) {
@@ -59,6 +63,33 @@ function CustomGamepadScreen({navigation, route}) {
     () => createHistory()
   );
   const buttons = history.present;
+  const [previewMode, setPreviewMode] = React.useState(false);
+  const previewModeRef = React.useRef(false);
+  const [previewInput, setPreviewInput] = React.useState(createPreviewInput);
+  const [previewOpacity, setPreviewOpacity] = React.useState(0.6);
+  const [hudBottom, setHudBottom] = React.useState(false);
+  const enterPreview = () => {
+    clearSelection();
+    setPreviewInput(createPreviewInput());
+    setPreviewOpacity(getUserSettings().virtual_gamepad_opacity ?? 0.6);
+    setHudBottom(false);
+    previewModeRef.current = true;
+    setPreviewMode(true);
+  };
+  const leavePreview = () => {
+    previewModeRef.current = false;
+    setPreviewInput(createPreviewInput());
+    setPreviewMode(false);
+  };
+  const previewPress = React.useCallback(name => {
+    if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'press', name));
+  }, []);
+  const previewRelease = React.useCallback(name => {
+    if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'release', name));
+  }, []);
+  const previewStick = React.useCallback((id, data) => {
+    if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'stick', id, data));
+  }, []);
 
   const setButtons = update => {
     setHistory(previous => commitHistory(previous, update));
@@ -280,6 +311,7 @@ function CustomGamepadScreen({navigation, route}) {
         return;
       }
       e.preventDefault();
+      if (previewModeRef.current) { leavePreview(); return; }
       setActionShowModal(true);
     });
 
@@ -371,6 +403,25 @@ function CustomGamepadScreen({navigation, route}) {
     );
   };
 
+  if (previewMode) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <GestureHandlerRootView style={{flex: 1, backgroundColor: '#14191f'}}>
+          <PreviewController title={title} layoutOverride={buttons}
+            opacity={previewOpacity} onPressIn={previewPress}
+            onPressOut={previewRelease} onStickMove={previewStick} />
+          <View style={[styles.editorToolbar, hudBottom ? {top: undefined, bottom: 8} : {}]}>
+            <View>
+              <Text style={styles.panelLabel}>Held: {previewInput.held.join(' + ') || 'None'}</Text>
+              <Text style={styles.panelLabel}>L: {previewInput.left.x.toFixed(2)}, {previewInput.left.y.toFixed(2)} | R: {previewInput.right.x.toFixed(2)}, {previewInput.right.y.toFixed(2)}</Text>
+            </View>
+            <Button compact onPress={() => setHudBottom(v => !v)}>Move panel</Button>
+            <Button compact mode="contained" onPress={leavePreview}>Back to editor</Button>
+          </View>
+        </GestureHandlerRootView>
+      </SafeAreaView>
+    );
+  }
   return (
         <SafeAreaView
       style={styles.container}
@@ -595,6 +646,7 @@ function CustomGamepadScreen({navigation, route}) {
           onPress={() => setSnapEnabled(previous => !previous)}>
           Grid {snapEnabled ? 'On' : 'Off'}
         </Button>
+        <Button compact icon="play" disabled={!buttons.length} onPress={enterPreview}>Preview</Button>
         <Button compact mode="outlined" onPress={exitEditor}>
           Cancel
         </Button>

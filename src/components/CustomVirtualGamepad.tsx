@@ -12,14 +12,16 @@ const {
 
 type Props = {
   title: string;
+  layoutOverride?: any[];
   opacity: number;
-  onPressIn: (name: string) => {};
-  onPressOut: (name: string) => {};
-  onStickMove: (id: string, position: any) => {};
+  onPressIn: (name: string) => void;
+  onPressOut: (name: string) => void;
+  onStickMove: (id: string, position: any) => void;
 };
 
 const CustomVirtualGamepad: React.FC<Props> = ({
   title,
+  layoutOverride,
   opacity = 0.6,
   onPressIn,
   onPressOut,
@@ -27,7 +29,9 @@ const CustomVirtualGamepad: React.FC<Props> = ({
 }) => {
   const [buttons, setButtons] = React.useState<any>([]);
 
+  const hasLayoutOverride = layoutOverride !== undefined;
   React.useEffect(() => {
+    if (hasLayoutOverride) return;
     const _settings = getSettings();
     const {width, height} = Dimensions.get('window');
 
@@ -155,7 +159,7 @@ const CustomVirtualGamepad: React.FC<Props> = ({
     } else {
       setButtons(_buttons);
     }
-  }, [title]);
+  }, [title, hasLayoutOverride]);
 
   const handlePressIn = (name: string) => {
     onPressIn && onPressIn(name);
@@ -171,7 +175,7 @@ const CustomVirtualGamepad: React.FC<Props> = ({
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
-      {buttons.map((button: any) => {
+      {(layoutOverride ?? buttons).map((button: any) => {
         if (!button.show) {
           return null;
         }
