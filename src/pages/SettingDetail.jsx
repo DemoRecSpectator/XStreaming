@@ -23,6 +23,7 @@ import sensor from '../common/settings/sensor';
 import others from '../common/settings/others';
 
 const {UsbRumbleManager} = NativeModules;
+const {getMobileProfile, applyMobileProfile} = require('../utils/mobileProfiles');
 
 function SettingDetailScreen({navigation, route}) {
   const {t} = useTranslation();
@@ -49,7 +50,9 @@ function SettingDetailScreen({navigation, route}) {
 
     if (route.params?.id) {
       const name = route.params.id;
-      let currentVal = _settings[name];
+      let currentVal = name === 'mobile_stream_profile'
+        ? getMobileProfile(_settings)
+        : _settings[name];
       const settingsMeta = [
         ...bases,
         ...display,
@@ -105,6 +108,13 @@ function SettingDetailScreen({navigation, route}) {
   };
 
   const handleSave = () => {
+    if (current === 'mobile_stream_profile') {
+      if (value !== 'manual') {
+        saveSettings(applyMobileProfile(getSettings(), value));
+      }
+      navigation.goBack();
+      return;
+    }
     if (current === 'locale' || current === 'force_region_ip') {
       handleSaveSettings();
       restart();

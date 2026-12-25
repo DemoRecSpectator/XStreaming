@@ -1,8 +1,16 @@
 import i18next from '../../i18n';
 
 const {t} = i18next;
+const {mobileProfileOptions} = require('../../utils/mobileProfiles');
 
 const display = [
+  {
+    name: 'mobile_stream_profile',
+    type: 'radio',
+    title: 'Mobile streaming profile',
+    description: 'Apply a resolution and cloud bitrate preset for the next stream. Actual bitrate is negotiated. Manual settings remain available.',
+    data: mobileProfileOptions,
+  },
   {
     name: 'resolution',
     type: 'radio',
