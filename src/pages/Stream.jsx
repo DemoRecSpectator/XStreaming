@@ -151,6 +151,13 @@ function StreamScreen({navigation, route}) {
   const [connectState, setConnectState] = React.useState('');
   const [performance, setPerformance] = React.useState({});
   const [showPerformance, setShowPerformance] = React.useState(false);
+  const latestPerformance = React.useRef({});
+
+  React.useEffect(() => {
+    if (showPerformance && settings.gamepad_kernal === 'Native') {
+      setPerformance(latestPerformance.current);
+    }
+  }, [showPerformance, settings.gamepad_kernal]);
   const [needPoweroff, setNeedPoweroff] = React.useState(false);
   const [modalMaxHeight, setModalMaxHeight] = React.useState(250);
   const [message, setMessage] = React.useState('');
@@ -197,7 +204,6 @@ function StreamScreen({navigation, route}) {
         'onController',
         params => {
           if (Platform.OS === 'ios' && AppState.currentState !== 'active') return;
-          console.log('native controller:', params);
           const {
             buttonFlags,
             leftTrigger,
@@ -578,8 +584,8 @@ function StreamScreen({navigation, route}) {
       );
     }
     if (type === 'performance') {
-      const oldPerf = performance;
-      const perf = message;
+      const oldPerf = latestPerformance.current;
+      const perf = {...message};
 
       if (oldPerf) {
         if (
@@ -597,7 +603,10 @@ function StreamScreen({navigation, route}) {
           perf.decode = oldPerf.decode;
         }
       }
-      setPerformance(perf);
+      latestPerformance.current = perf;
+      if (showPerformance && settings.gamepad_kernal === 'Native') {
+        setPerformance(perf);
+      }
     }
     if (type === 'connectionstate') {
       setConnectState(message);
