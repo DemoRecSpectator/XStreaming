@@ -1,4 +1,5 @@
 import React from 'react';
+import NetInfo from '@react-native-community/netinfo';
 import {
   View,
   Alert,
@@ -315,6 +316,7 @@ function StreamScreen({navigation, route}) {
     const recovery = createBackgroundRecovery({
       appState: AppState,
       send: () => streamApi.sendKeepalive(10000),
+      subscribeNetwork: listener => NetInfo.addEventListener(listener),
       inject: script => webviewRef.current?.injectJavaScript(script),
       neutral: () => {
         gamepadBridge.current.reset();

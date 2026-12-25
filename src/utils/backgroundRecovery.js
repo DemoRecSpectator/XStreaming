@@ -23,22 +23,39 @@ const resumeScript = "(" + [
 
 const cancelScript = "document.__peasyoRecovery=(document.__peasyoRecovery||0)+1;true;";
 
-function createBackgroundRecovery({appState,send,inject,neutral,report,clock=global,now=Date.now}) {
-  let stopped=false, pending=false, last=-Infinity, retry, previous=appState.currentState;
+function createBackgroundRecovery({
+  appState,send,inject,neutral,report,
+  subscribeNetwork,clock=global,now=Date.now
+}) {
+  let stopped=false, pending=false, nextAt=-Infinity, failures=0;
+  let retry, previous=appState.currentState;
+  let offline=false, reconnectPending=false;
 
   async function tick(force=false) {
-    if(stopped||pending||(!force&&now()-last<30000))return false;
-    pending=true;last=now();
+    if(stopped||offline||pending||(!force&&now()<nextAt))
+      return false;
+
+    pending=true;
+    nextAt=now()+30000;
 
     try{
       await send();
+      failures=0;
       if(!stopped)report('keepalive OK');
       return true;
     }catch(e){
+      failures=Math.min(failures+1,4);
+      nextAt=now()+Math.min(30000,5000*Math.pow(2,failures-1));
+
       if(!stopped)report('keepalive failed');
       return false;
     }finally{
       pending=false;
+
+      if(reconnectPending&&!stopped&&!offline){
+        reconnectPending=false;
+        tick(true);
+      }
     }
   }
 
@@ -49,7 +66,9 @@ function createBackgroundRecovery({appState,send,inject,neutral,report,clock=glo
 
   const sub=appState.addEventListener('change',next=>{
     if(stopped||next===previous)return;
-    const was=previous;previous=next;
+
+    const was=previous;
+    previous=next;
     report('state '+next);
     clock.clearTimeout(retry);
 
@@ -68,15 +87,41 @@ function createBackgroundRecovery({appState,send,inject,neutral,report,clock=glo
     retry=clock.setTimeout(recover,4000);
   });
 
+  const unsubscribe=subscribeNetwork&&subscribeNetwork(state=>{
+    if(stopped)return;
+
+    if(state.isConnected===false){
+      offline=true;
+      reconnectPending=false;
+      return;
+    }
+
+    if(state.isConnected!==true||!offline)return;
+
+    offline=false;
+    report('network restored');
+
+    if(pending)reconnectPending=true;
+    else tick(true);
+
+    recover();
+  });
+
   const interval=clock.setInterval(tick,5000);
   tick();
 
   function stop(){
     if(stopped)return;
+
     stopped=true;
+    reconnectPending=false;
+
     clock.clearInterval(interval);
     clock.clearTimeout(retry);
     sub.remove();
+
+    if(unsubscribe)unsubscribe();
+
     inject(cancelScript);
   }
 
