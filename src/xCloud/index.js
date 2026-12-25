@@ -553,13 +553,13 @@ export default class XcloudApi {
     });
   }
 
-  getGamePassProducts(titles) {
+  getGamePassProducts(titles, {timeout = 0, includeOfficial = true} = {}) {
     return new Promise((resolve, reject) => {
       const productIdQueue = [];
       const v2TitleMap = {};
       if (!Array.isArray(titles)) {
         log.info('[getGamePassProducts] error titles is not a array:', titles);
-        resolve([]);
+        return resolve([]);
       }
       titles.forEach(title => {
         if (title.details && title.details.productId) {
@@ -569,7 +569,11 @@ export default class XcloudApi {
       });
 
       // Get officialTitles
-      this.getOfficialTitles().then(officialTitles => {
+      const officialRequest = includeOfficial
+        ? this.getOfficialTitles()
+        : Promise.resolve([]);
+
+      officialRequest.then(officialTitles => {
         // Fix: v2/titles API can not get full games
         const mergeProductIds = [
           ...new Set([...productIdQueue, ...officialTitles]),
@@ -581,6 +585,7 @@ export default class XcloudApi {
               Products: mergeProductIds,
             },
             {
+              timeout,
               headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
@@ -625,10 +630,11 @@ export default class XcloudApi {
   }
 
   // Get all games of XGPU
-  getTitles() {
+  getTitles(timeout = 0) {
     return new Promise((resolve, reject) => {
       axios
         .get(`${this.host}/v2/titles`, {
+          timeout,
           headers: {
             'Content-Type': 'application/json',
             Authorization: 'Bearer ' + this.gsToken,

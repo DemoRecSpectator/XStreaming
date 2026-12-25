@@ -1,377 +1,161 @@
 import React from 'react';
 import {
-  StyleSheet,
   View,
-  FlatList,
-  Dimensions,
-  ActivityIndicator,
+  StyleSheet,
+  Platform,
+  ActivityIndicator
 } from 'react-native';
-import {Text, Appbar, Chip, FAB} from 'react-native-paper';
-import Spinner from 'react-native-loading-spinner-overlay';
+
+import {Appbar, Button, Text} from 'react-native-paper';
 import {useSelector} from 'react-redux';
-import TitleItem from '../components/TitleItem';
+import {useIsFocused} from '@react-navigation/native';
 import XcloudApi from '../xCloud';
-import Empty from '../components/Empty';
-import {debugFactory} from '../utils/debug';
-import {useTranslation} from 'react-i18next';
+import {getSettings} from '../store/settingStore';
+import {storage} from '../store/mmkv';
+import CloudCatalog from './CloudCatalog';
 
-const log = debugFactory('CloudScreen');
+const {loadQuickGame}=require('../utils/quickLaunch');
 
-function CloudScreen({navigation, route}) {
-  const {t} = useTranslation();
-  const streamingTokens = useSelector(state => state.streamingTokens);
+function CloudScreen({navigation,route}) {
+  const token=useSelector(state=>state.streamingTokens.xCloudToken);
+  const focused=useIsFocused();
 
-  // log.info('streamingTokens:', streamingTokens);
+  const [browse,setBrowse]=React.useState(false);
+  const [game,setGame]=React.useState(null);
+  const [loading,setLoading]=React.useState(true);
+  const [attempt,setAttempt]=React.useState(0);
 
-  const [current, setCurrent] = React.useState(0);
-  const [numColumns, setNumColumns] = React.useState(2);
-  const [currentPage, setCurrentPage] = React.useState(1);
+  const launching=React.useRef(false);
 
-  const [loading, setLoading] = React.useState(false);
-  const [loadmoring, setLoadmoring] = React.useState(false);
-  const [isLimited, setIsLimited] = React.useState(false);
-  const [titles, setTitles] = React.useState([]);
-  const [newTitles, setNewTitles] = React.useState([]);
-  const [titlesMap, setTitlesMap] = React.useState({});
-  const [RecentTitles, setRecentNewTitles] = React.useState([]);
-  const [orgTitles, setOrgTitles] = React.useState([]);
-  const [keyword, setKeyword] = React.useState('');
-  const flatListRef = React.useRef(null);
-  const isFetchGame = React.useRef(false);
-  const [fabOpen, setFabOpen] = React.useState(false);
+  React.useEffect(()=>{
+    if(route.params?.keyword)setBrowse(true);
+  },[route.params?.keyword]);
 
-  const currentTitles = React.useRef([]);
-  const totalPage = React.useRef(0);
+  React.useEffect(()=>{
+    if(focused)launching.current=false;
+  },[focused]);
 
-  React.useEffect(() => {
-    if (route.params?.keyword) {
-      setKeyword(route.params.keyword);
+  React.useEffect(()=>{
+    if(Platform.OS!=='ios'||browse)return;
+
+    let cancelled=false;
+    setGame(null);
+
+    if(!token){
+      setLoading(false);
+      return;
     }
-    if (!streamingTokens.xCloudToken) {
-      setIsLimited(true);
-    }
-    const fetchGames = () => {
-      if (streamingTokens.xCloudToken) {
-        const _xCloudApi = new XcloudApi(
-          streamingTokens.xCloudToken.getDefaultRegion().baseUri,
-          streamingTokens.xCloudToken.data.gsToken,
-          'cloud',
+
+    setLoading(true);
+
+    const load=async()=>{
+      try{
+        const api=new XcloudApi(
+          token.getDefaultRegion().baseUri,
+          token.data.gsToken,
+          'cloud'
         );
-        setLoading(true);
-        _xCloudApi.getTitles().then(res => {
-          // log.info('_xCloudApi.getTitles res: ', titles);
-          if (res.results) {
-            _xCloudApi.getGamePassProducts(res.results).then(_titles => {
-              setTitles(_titles);
 
-              const _titleMap = {};
-              const _orgTitles = [];
-              _titles.forEach(item => {
-                _titleMap[item.productId] = item;
+        const result=await loadQuickGame(api,storage);
 
-                // Get org games
-                if (
-                  !item.XCloudTitleId &&
-                  item.details &&
-                  item.details.programs &&
-                  item.details.programs.indexOf('BYOG') > -1
-                ) {
-                  _orgTitles.push(item);
-                }
-              });
-
-              setTitlesMap(_titleMap);
-              setOrgTitles(_orgTitles);
-
-              // Get new games
-              _xCloudApi.getNewTitles().then(newTitleRes => {
-                const _newTitles = [];
-                newTitleRes.forEach(item => {
-                  if (item.id && _titleMap[item.id]) {
-                    _newTitles.push(_titleMap[item.id]);
-                  }
-                });
-                setNewTitles(_newTitles);
-
-                // Get recent games
-                _xCloudApi.getRecentTitles().then(recentTitleRes => {
-                  const results = recentTitleRes.results || [];
-                  const _recentTitles = [];
-                  results.forEach(item => {
-                    if (item.details && item.details.productId) {
-                      const productId = item.details.productId;
-                      const productIdUp = productId.toUpperCase();
-                      if (_titleMap[productId] || _titleMap[productIdUp]) {
-                        _recentTitles.push(
-                          _titleMap[productId] || _titleMap[productIdUp],
-                        );
-                      }
-                    }
-                  });
-                  setRecentNewTitles(_recentTitles);
-                  setLoading(false);
-                  isFetchGame.current = true;
-                });
-              });
-            });
-          }
-        });
+        if(!cancelled){
+          setGame(result?{...result,token}:null);
+        }
+      }catch(e){
+        if(!cancelled)setGame(null);
+      }finally{
+        if(!cancelled)setLoading(false);
       }
     };
-    if (!isFetchGame.current) {
-      fetchGames();
-    }
 
-    const updateLayout = () => {
-      const {width, height} = Dimensions.get('window');
-      setNumColumns(width > height ? 4 : 2);
-    };
+    load();
 
-    updateLayout();
-    const subscription = Dimensions.addEventListener('change', updateLayout);
+    return ()=>{cancelled=true;};
+  },[token,attempt,browse]);
 
-    return () => {
-      subscription?.remove();
-    };
-  }, [route.params?.keyword, streamingTokens.xCloudToken, navigation]);
+  const start=()=>{
+    if(!focused||!game||!token||
+       game.token!==token||launching.current)return;
 
-  const handleViewDetail = titleItem => {
-    navigation.navigate('TitleDetail', {titleItem});
-  };
+    launching.current=true;
 
-  const scrollToTop = () => {
-    flatListRef.current?.scrollToOffset({animated: true, offset: 0});
-  };
-
-  const loadMoreData = () => {
-    if (currentPage <= totalPage.current) {
-      setLoadmoring(true);
-      setCurrentPage(currentPage + 1);
-      setTimeout(() => {
-        setLoadmoring(false);
-      }, 1500);
-    } else {
-      setLoadmoring(false);
-    }
-  };
-
-  const footLoading = () => {
-    if (loadmoring) {
-      return (
-        <ActivityIndicator
-          size="large"
-          color="#0000ff"
-          style={styles.loadingIndicator}
-        />
-      );
-    } else {
-      return null;
-    }
-  };
-
-  const handleSelectCategories = val => {
-    setCurrent(val);
-    setLoading(true);
-    setCurrentPage(1);
-    scrollToTop();
-    setTimeout(() => {
-      setLoading(false);
-    }, 1000);
-  };
-
-  /**
-   * 0 - recent
-   * 1 - new
-   * 2 - own
-   * 3 - all
-   */
-  let currentTitleText = '';
-
-  switch (current) {
-    case 0:
-      currentTitles.current = RecentTitles;
-      currentTitleText = t('Recently');
-      break;
-    case 1:
-      currentTitles.current = newTitles;
-      currentTitleText = t('Newest');
-      break;
-    case 2:
-      currentTitles.current = orgTitles;
-      currentTitleText = t('Own');
-      break;
-    case 3:
-      currentTitles.current = titles;
-      currentTitleText = t('All');
-      break;
-    default:
-      currentTitles.current = [];
-      currentTitleText = 'xCloud';
-      break;
-  }
-
-  if (keyword.length > 0) {
-    currentTitles.current = currentTitles.current.filter(title => {
-      return (
-        title.ProductTitle.toUpperCase().indexOf(keyword.toUpperCase()) > -1
-      );
+    navigation.navigate({
+      name:'Stream',
+      params:{
+        sessionId:game.titleId,
+        settings:getSettings(),
+        streamType:'cloud',
+        isUsbMode:false,
+        usbController:null
+      }
     });
+  };
+
+  if(Platform.OS!=='ios'){
+    return <CloudCatalog navigation={navigation} route={route}/>;
   }
 
-  if (currentTitles.current.length > 0) {
-    totalPage.current = Math.ceil(currentTitles.current.length / 20);
-  }
+  if(browse){
+    return (
+      <View style={styles.container}>
+        <Button icon="arrow-left" onPress={()=>{
+          navigation.setParams({keyword:''});
+          setBrowse(false);
+        }}>
+          Quick launch
+        </Button>
 
-  // Show 20 titles per page
-  const endIdx = currentPage * 20;
-  let showTitles = currentTitles.current.slice(0, endIdx);
+        <CloudCatalog navigation={navigation} route={route}/>
+      </View>
+    );
+  }
 
   return (
-    <>
-      <Spinner
-        visible={loading}
-        color={'#107C10'}
-        textContent={t('Loading...')}
-        textStyle={styles.spinnerTextStyle}
-      />
+    <View style={styles.container}>
+      <Appbar.Header>
+        <Appbar.Content title="Cloud gaming"/>
+      </Appbar.Header>
 
-      {!isLimited && (
-        <>
-          <View style={styles.gameContainer}>
-            <Appbar.Header>
-              <Appbar.Content title={currentTitleText} />
-            </Appbar.Header>
+      <View style={styles.content}>
+        <Text variant="headlineMedium">
+          The First Descendant
+        </Text>
 
-            {keyword && (
-              <View style={styles.search}>
-                <Chip
-                  icon="cloud-search-outline"
-                  onClose={() => setKeyword('')}>
-                  {keyword}
-                </Chip>
-              </View>
-            )}
-
-            {!loading && !showTitles.length && <Empty />}
-
-            {showTitles.length > 0 && (
-              <>
-                <FlatList
-                  ref={flatListRef}
-                  data={showTitles}
-                  numColumns={numColumns}
-                  key={numColumns}
-                  contentContainerStyle={styles.listContainer}
-                  renderItem={({item}) => {
-                    return (
-                      <View
-                        style={
-                          numColumns === 2 ? styles.listItemH : styles.listItemV
-                        }>
-                        <TitleItem
-                          titleItem={item}
-                          onPress={handleViewDetail}
-                        />
-                      </View>
-                    );
-                  }}
-                  onEndReached={loadMoreData}
-                  onEndReachedThreshold={0.1}
-                  ListFooterComponent={footLoading}
-                />
-              </>
-            )}
-          </View>
-
-          <FAB.Group
-            open={fabOpen}
-            visible
-            icon={fabOpen ? 'filter' : 'filter-outline'}
-            actions={[
-              {
-                icon: 'gamepad-variant',
-                label: t('Recently'),
-                onPress: () => handleSelectCategories(0),
-              },
-              {
-                icon: 'new-box',
-                label: t('Newest'),
-                onPress: () => handleSelectCategories(1),
-              },
-              {
-                icon: 'account-arrow-down',
-                label: t('Own'),
-                onPress: () => handleSelectCategories(2),
-              },
-              {
-                icon: 'apps-box',
-                label: t('All'),
-                onPress: () => handleSelectCategories(3),
-              },
-              {
-                icon: 'magnify',
-                onPress: () => {
-                  navigation.navigate('Search', {
-                    keyword,
-                  });
-                },
-              },
-            ]}
-            onStateChange={({open}) => setFabOpen(open)}
-          />
-        </>
-      )}
-
-      {isLimited && (
-        <View style={styles.container}>
-          <View>
-            <Text style={styles.tips} category="s1">
-              {t('NoXGP')}
+        {loading ? (
+          <ActivityIndicator style={styles.indicator}/>
+        ) : game && game.token===token ? (
+          <Button mode="contained" icon="play" onPress={start}>
+            Play
+          </Button>
+        ) : (
+          <>
+            <Text>
+              Game unavailable or connection interrupted.
             </Text>
-          </View>
-        </View>
-      )}
-    </>
+
+            <Button mode="contained" onPress={()=>setAttempt(n=>n+1)}>
+              Retry
+            </Button>
+          </>
+        )}
+
+        <Button mode="text" onPress={()=>setBrowse(true)}>
+          Browse all cloud games
+        </Button>
+      </View>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+const styles=StyleSheet.create({
+  container:{flex:1},
+  content:{
+    flex:1,
+    justifyContent:'center',
+    padding:24,
+    gap:16
   },
-  tips: {
-    textAlign: 'center',
-    lineHeight: 30,
-  },
-  spinnerTextStyle: {
-    color: '#107C10',
-  },
-  gameContainer: {
-    flex: 1,
-  },
-  categoryWrap: {
-    width: 200,
-    padding: 10,
-  },
-  listContainer: {},
-  listItemH: {
-    width: '50%',
-    justifyContent: 'center',
-  },
-  listItemV: {
-    width: '25%',
-    justifyContent: 'center',
-  },
-  loadingIndicator: {
-    padding: 20,
-  },
-  search: {
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
+  indicator:{marginVertical:12}
 });
 
 export default CloudScreen;
