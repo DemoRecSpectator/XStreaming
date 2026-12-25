@@ -125,7 +125,7 @@ function createBackgroundRecovery({
     inject(cancelScript);
   }
 
-  return {tick,stop};
+  return {tick,stop,recover};
 }
 
 module.exports={createBackgroundRecovery,resumeScript,cancelScript};

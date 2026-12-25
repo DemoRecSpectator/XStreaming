@@ -536,7 +536,21 @@ function StreamScreen({navigation, route}) {
           );
         });
     }
+    if (type === 'mobileTransportState') {
+      if (closingRef.current || isExiting) return;
+
+      log.info('[mobile transport]', message);
+
+      if (message === 'recovered') {
+        recoveryRef.current?.tick();
+        recoveryRef.current?.recover();
+      }
+
+      return;
+    }
+
     if (type === 'streamingClosed') {
+      if (closingRef.current || isExiting) return;
       Alert.alert(t('Warning'), 'Streaming is closed.', [
         {
           text: t('Confirm'),
