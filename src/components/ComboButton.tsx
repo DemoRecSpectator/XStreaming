@@ -2,6 +2,8 @@ import React from 'react';
 import {View, Text} from 'react-native';
 import TouchControl from './TouchControl';
 
+const {getControlSize} = require('../utils/controllerLayout');
+
 type Props = {
   control: any;
   style?: any;
@@ -14,11 +16,8 @@ export const ComboButtonFace = ({
 }: {
   control: any;
 }) => {
-  const scale = Number.isFinite(control.scale)
-    ? Math.max(0.5, Math.min(3, control.scale))
-    : 1;
-
-  const size = 40 * scale;
+  const size = getControlSize(control).width;
+  const scale = size / 40;
 
   const color =
     typeof control.color === 'string' &&
