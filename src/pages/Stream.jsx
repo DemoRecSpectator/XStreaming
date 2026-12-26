@@ -45,6 +45,7 @@ const {createBackgroundRecovery} = require('../utils/backgroundRecovery');
 const {createGamepadBridge} = require('../utils/gamepadBridge');
 const {createButtonPulse} = require('../utils/buttonPulse');
 const {createInputManager} = require('../utils/inputManager');
+const {createComboEngine} = require('../utils/comboButtons');
 
 const {GamepadManager} = NativeModules;
 
@@ -102,6 +103,13 @@ function StreamScreen({navigation, route}) {
   }
 
   const gpState = inputManager.current.state;
+  const comboEngine = React.useRef(null);
+
+  if (!comboEngine.current) {
+    comboEngine.current = createComboEngine({
+      manager: inputManager.current,
+    });
+  }
 
   React.useEffect(() => {
     const _settings = getSettings();
@@ -259,6 +267,7 @@ function StreamScreen({navigation, route}) {
     clearTimeout(menuNexusTimer.current);
     menuNexusTimer.current = undefined;
     buttonPulse.current.reset();
+    comboEngine.current.reset();
     inputManager.current.reset();
     isRightstickMoving.current = false;
   };
@@ -686,6 +695,21 @@ function StreamScreen({navigation, route}) {
     buttonPulse.current.release(name);
   };
 
+  const handleComboPress = control => {
+    if (
+      closingRef.current ||
+      AppState.currentState !== 'active'
+    ) {
+      return false;
+    }
+
+    return comboEngine.current.press(control);
+  };
+
+  const handleComboRelease = name => {
+    comboEngine.current.release(name);
+  };
+
   // Virtual gamepad move joystick
   const handleStickMove = (id, data) => {
     if (id !== 'left' && id !== 'right') return;
@@ -758,6 +782,7 @@ function StreamScreen({navigation, route}) {
       clearTimeout(menuNexusTimer.current);
       menuNexusTimer.current = undefined;
       buttonPulse.current.reset();
+      comboEngine.current.reset();
       inputManager.current.clearVirtual();
       isRightstickMoving.current = false;
       postData2Webview('gamepad', gpState);
@@ -802,6 +827,8 @@ function StreamScreen({navigation, route}) {
       return (
         <CustomVirtualGamepad
           title={settings.custom_virtual_gamepad}
+          onComboPress={handleComboPress}
+          onComboRelease={handleComboRelease}
           opacity={settings.virtual_gamepad_opacity}
           onPressIn={handleButtonPressIn}
           onPressOut={handleButtonPressOut}

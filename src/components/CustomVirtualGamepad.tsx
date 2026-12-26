@@ -2,8 +2,11 @@ import React from 'react';
 import {StyleSheet, View, Dimensions} from 'react-native';
 import GamepadButton from './CustomGamepad/GamepadButton';
 import Dpad from './CustomGamepad/Dpad';
+import ComboButton from './ComboButton';
 import {ReactNativeJoystick} from '../components/Joystick';
 import {getSettings} from '../store/gamepadStore';
+
+const {normaliseCombo} = require('../utils/comboButtons');
 
 const {
   getStickRadius,
@@ -17,6 +20,8 @@ type Props = {
   onPressIn: (name: string) => void;
   onPressOut: (name: string) => void;
   onStickMove: (id: string, position: any) => void;
+  onComboPress?: (control: any) => void;
+  onComboRelease?: (name: string) => void;
 };
 
 const CustomVirtualGamepad: React.FC<Props> = ({
@@ -26,6 +31,8 @@ const CustomVirtualGamepad: React.FC<Props> = ({
   onPressIn,
   onPressOut,
   onStickMove,
+  onComboPress,
+  onComboRelease,
 }) => {
   const [buttons, setButtons] = React.useState<any>([]);
 
@@ -179,6 +186,29 @@ const CustomVirtualGamepad: React.FC<Props> = ({
         if (!button.show) {
           return null;
         }
+        if (button.kind === 'combo') {
+          const combo = normaliseCombo(button);
+
+          if (!combo) return null;
+
+          return (
+            <ComboButton
+              key={combo.name}
+              control={button}
+              style={[
+                styles.button,
+                {
+                  opacity: getEffectiveOpacity(button, opacity),
+                  top: button.y,
+                  left: button.x,
+                },
+              ]}
+              onPressIn={() => onComboPress?.(combo)}
+              onPressOut={() => onComboRelease?.(combo.name)}
+            />
+          );
+        }
+
         if (button.name === 'Dpad') {
           return (
             <Dpad
