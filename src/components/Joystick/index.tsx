@@ -1,60 +1,180 @@
 import React, {useState, useRef, useEffect} from 'react';
 import {AppState, View} from 'react-native';
-import {Gesture, GestureDetector} from 'react-native-gesture-handler';
-import {IReactNativeJoystickProps, IReactNativeJoystickEvent} from './types';
-const {radialMovement} = require('../../utils/joystickMovement');
+import {
+  IReactNativeJoystickProps,
+  IReactNativeJoystickEvent,
+} from './types';
 
-const neutral = (type: 'start' | 'stop'): IReactNativeJoystickEvent => ({
-  type, force: 0, dist: {x: 0, y: 0}, position: {x: 0, y: 0},
+const {radialMovement} = require('../../utils/joystickMovement');
+const {getTouchPoints, createStickTouch} = require('../../utils/stickTouch');
+
+const neutral = (
+  type: 'start' | 'stop',
+): IReactNativeJoystickEvent => ({
+  type,
+  force: 0,
+  dist: {x: 0, y: 0},
+  position: {x: 0, y: 0},
   angle: {radian: 0, degree: 0},
 });
 
 export const ReactNativeJoystick = ({
-  onStart, onMove, onStop, color = '#000000', radius = 150, sensitivity = 1, deadzone = 0, style, ...props
+  onStart,
+  onMove,
+  onStop,
+  color = '#000000',
+  radius = 150,
+  sensitivity = 1,
+  deadzone = 0,
+  style,
+  ...props
 }: IReactNativeJoystickProps) => {
   const center = radius / 2;
   const [offset, setOffset] = useState({x: 0, y: 0});
-  const active = useRef(false);
-  const callbacks = useRef({onStart, onMove, onStop});
-  callbacks.current = {onStart, onMove, onStop};
-  const stop = (render = true) => {
-    if (!active.current) return;
-    active.current = false;
-    if (render) setOffset({x: 0, y: 0});
-    callbacks.current.onStop?.(neutral('stop'));
+
+  const config = useRef({
+    onStart,
+    onMove,
+    onStop,
+    radius,
+    sensitivity,
+    deadzone,
+  });
+
+  config.current = {
+    onStart,
+    onMove,
+    onStop,
+    radius,
+    sensitivity,
+    deadzone,
   };
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') stop();
+
+  const touch = useRef<any>(null);
+
+  if (!touch.current) {
+    touch.current = createStickTouch({
+      onStart: () => {
+        setOffset({x: 0, y: 0});
+        config.current.onStart?.(neutral('start'));
+      },
+
+      onMove: (dx: number, dy: number) => {
+        const options = config.current;
+
+        const movement = radialMovement(
+          dx,
+          dy,
+          options.radius,
+          {
+            sensitivity: options.sensitivity,
+            deadzone: options.deadzone,
+          },
+        );
+
+        setOffset({
+          x: movement.x,
+          y: movement.y,
+        });
+
+        const radian = (
+          Math.atan2(movement.y, movement.x) +
+          2 * Math.PI
+        ) % (2 * Math.PI);
+
+        options.onMove?.({
+          type: 'move',
+          dist: {
+            x: movement.x,
+            y: movement.y,
+          },
+          position: {
+            x: options.radius / 2 +
+              movement.x * options.radius,
+            y: options.radius / 2 +
+              movement.y * options.radius,
+          },
+          force: movement.force,
+          angle: {
+            radian,
+            degree: radian * 180 / Math.PI,
+          },
+        });
+      },
+
+      onStop: (render: boolean) => {
+        if (render) {
+          setOffset({x: 0, y: 0});
+        }
+
+        config.current.onStop?.(neutral('stop'));
+      },
     });
-    return () => { subscription.remove(); stop(false); };
+  }
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener(
+      'change',
+      state => {
+        if (state !== 'active') {
+          touch.current.cancel();
+        }
+      },
+    );
+
+    return () => {
+      subscription.remove();
+      touch.current.cancel(false);
+    };
   }, []);
-  const panGesture = Gesture.Pan().runOnJS(true).minDistance(0).maxPointers(1)
-    .onStart(() => {
-      if (AppState.currentState !== 'active') return;
-      active.current = true;
-      setOffset({x: 0, y: 0});
-      callbacks.current.onStart?.(neutral('start'));
-    })
-    .onUpdate(event => {
-      if (!active.current) return;
-      const movement = radialMovement(event.translationX, event.translationY, radius, {sensitivity, deadzone});
-      const position = {x: center + movement.x * radius, y: center + movement.y * radius};
-      setOffset({x: movement.x, y: movement.y});
-      const radian = (Math.atan2(movement.y, movement.x) + 2 * Math.PI) % (2 * Math.PI);
-      callbacks.current.onMove?.({type: 'move', dist: {x: movement.x, y: movement.y},
-        position, force: movement.force, angle: {radian, degree: radian * 180 / Math.PI}});
-    })
-    .onFinalize(() => stop());
+
   return (
-    <GestureDetector gesture={panGesture}>
-      <View {...props} style={[{width: radius * 2, height: radius * 2,
-        borderRadius: radius, backgroundColor: `${color}55`}, style]}>
-        <View pointerEvents="none" style={{position: 'absolute', width: radius,
-          height: radius, borderRadius: center, backgroundColor: `${color}bb`,
-          transform: [{translateX: center + offset.x * radius},
-            {translateY: center + offset.y * radius}]}} />
-      </View>
-    </GestureDetector>
+    <View
+      {...props}
+      collapsable={false}
+      style={[
+        {
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
+          backgroundColor: `${color}55`,
+        },
+        style,
+      ]}
+      onTouchStart={event => {
+        if (AppState.currentState === 'active') {
+          touch.current.start(
+            getTouchPoints(event.nativeEvent),
+          );
+        }
+      }}
+      onTouchMove={event => {
+        if (AppState.currentState === 'active') {
+          touch.current.move(
+            getTouchPoints(event.nativeEvent),
+          );
+        }
+      }}
+      onTouchEnd={event => {
+        touch.current.end(
+          getTouchPoints(event.nativeEvent),
+        );
+      }}
+      onTouchCancel={() => touch.current.cancel()}>
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: radius,
+          height: radius,
+          borderRadius: center,
+          backgroundColor: `${color}bb`,
+          transform: [
+            {translateX: center + offset.x * radius},
+            {translateY: center + offset.y * radius},
+          ],
+        }}
+      />
+    </View>
   );
 };
