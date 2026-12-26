@@ -23,6 +23,8 @@ import Draggable from 'react-native-draggable';
 import Slider from '@react-native-community/slider';
 import GamepadButton from '../components/CustomGamepad/Button';
 import CustomVirtualGamepad from '../components/CustomVirtualGamepad';
+import {ComboButtonFace} from '../components/ComboButton';
+import ComboEditorModal from '../components/ComboEditorModal';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {getSettings, saveSettings, deleteSetting} from '../store/gamepadStore';
 import {
@@ -46,6 +48,12 @@ const {
 } = require('../utils/controllerHistory');
 
 const {createPreviewInput, updatePreviewInput} = require('../utils/controllerPreview');
+const {
+  createComboDraft,
+  saveCombo,
+  deleteCombo,
+  createPreviewOwnership,
+} = require('../utils/comboLayout');
 const {presets, makePreset} = require('../utils/controllerPresets');
 const {getSensitivity, getDeadzone} = require('../utils/joystickMovement');
 const PreviewController = React.memo(CustomVirtualGamepad);
@@ -69,10 +77,16 @@ function CustomGamepadScreen({navigation, route}) {
   const [previewMode, setPreviewMode] = React.useState(false);
   const previewModeRef = React.useRef(false);
   const [previewInput, setPreviewInput] = React.useState(createPreviewInput);
+  const previewOwnership = React.useRef(null);
+
+  if (!previewOwnership.current) {
+    previewOwnership.current = createPreviewOwnership();
+  }
   const [previewOpacity, setPreviewOpacity] = React.useState(0.6);
   const [hudBottom, setHudBottom] = React.useState(false);
   const enterPreview = () => {
     clearSelection();
+    previewOwnership.current.reset();
     setPreviewInput(createPreviewInput());
     setPreviewOpacity(getUserSettings().virtual_gamepad_opacity ?? 0.6);
     setHudBottom(false);
@@ -81,15 +95,38 @@ function CustomGamepadScreen({navigation, route}) {
   };
   const leavePreview = () => {
     previewModeRef.current = false;
+    previewOwnership.current.reset();
     setPreviewInput(createPreviewInput());
     setPreviewMode(false);
   };
   const previewPress = React.useCallback(name => {
-    if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'press', name));
+    if (!previewModeRef.current) return;
+
+    const held = previewOwnership.current.press(name);
+    setPreviewInput(p => ({...p, held}));
   }, []);
+
   const previewRelease = React.useCallback(name => {
-    if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'release', name));
+    if (!previewModeRef.current) return;
+
+    const held = previewOwnership.current.release(name);
+    setPreviewInput(p => ({...p, held}));
   }, []);
+
+  const previewComboPress = React.useCallback(control => {
+    if (!previewModeRef.current) return;
+
+    const held = previewOwnership.current.pressCombo(control);
+    setPreviewInput(p => ({...p, held}));
+  }, []);
+
+  const previewComboRelease = React.useCallback(name => {
+    if (!previewModeRef.current) return;
+
+    const held = previewOwnership.current.releaseCombo(name);
+    setPreviewInput(p => ({...p, held}));
+  }, []);
+
   const previewStick = React.useCallback((id, data) => {
     if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'stick', id, data));
   }, []);
@@ -110,6 +147,8 @@ function CustomGamepadScreen({navigation, route}) {
   const [showWarnModal, setShowWarnShowModal] = React.useState(false);
   const [showPresets, setShowPresets] = React.useState(false);
   const [showAddControls, setShowAddControls] = React.useState(false);
+  const [comboDraft, setComboDraft] = React.useState(null);
+  const [editingCombo, setEditingCombo] = React.useState(null);
   const [reloader, setReloader] = React.useState(Date.now());
 
   const handleUndo = () => {
@@ -159,6 +198,90 @@ function CustomGamepadScreen({navigation, route}) {
 
   const clearSelection = () => {
     setCurrentButton('');
+  };
+
+  const openComboEditor = (control = null) => {
+    setShowAddControls(false);
+    setEditingCombo(control ? control.name : null);
+
+    setComboDraft(control
+      ? {...control, inputs: [...(control.inputs || [])]}
+      : createComboDraft(buttons, getBounds()));
+  };
+
+  const closeComboEditor = () => {
+    setComboDraft(null);
+    setEditingCombo(null);
+  };
+
+  const commitCombo = () => {
+    if (!comboDraft) return;
+
+    try {
+      const next = saveCombo(
+        buttons,
+        comboDraft,
+        getBounds(),
+        editingCombo,
+      );
+
+      setButtons(next);
+
+      selectControl(
+        next.find(b => b.name === comboDraft.name),
+      );
+
+      setReloader(previous => previous + 1);
+      closeComboEditor();
+    } catch (error) {
+      Alert.alert(
+        'Unable to save combination',
+        error.message,
+      );
+    }
+  };
+
+  const duplicateCombo = control => {
+    try {
+      const draft = createComboDraft(
+        buttons,
+        getBounds(),
+        control,
+      );
+
+      const next = saveCombo(buttons, draft, getBounds());
+
+      setButtons(next);
+      selectControl(next.find(b => b.name === draft.name));
+      setReloader(previous => previous + 1);
+    } catch (error) {
+      Alert.alert(
+        'Unable to duplicate combination',
+        error.message,
+      );
+    }
+  };
+
+  const removeCombo = control => {
+    Alert.alert(
+      'Delete combination?',
+      control.label || control.name,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setButtons(previous =>
+              deleteCombo(previous, control.name),
+            );
+
+            clearSelection();
+            setReloader(previous => previous + 1);
+          },
+        },
+      ],
+    );
   };
 
   const previewControl = button => {
@@ -431,7 +554,9 @@ function CustomGamepadScreen({navigation, route}) {
         <GestureHandlerRootView style={{flex: 1, backgroundColor: '#14191f'}}>
           <PreviewController title={title} layoutOverride={buttons}
             opacity={previewOpacity} onPressIn={previewPress}
-            onPressOut={previewRelease} onStickMove={previewStick} />
+            onPressOut={previewRelease} onStickMove={previewStick}
+            onComboPress={previewComboPress}
+            onComboRelease={previewComboRelease} />
           <View style={[styles.editorToolbar, hudBottom ? {top: undefined, bottom: 8} : {}]}>
             <View>
               <Text style={styles.panelLabel}>Held: {previewInput.held.join(' + ') || 'None'}</Text>
@@ -489,6 +614,14 @@ function CustomGamepadScreen({navigation, route}) {
       )}
       {renderWarningModal()}
 
+      <ComboEditorModal
+        draft={comboDraft}
+        editing={editingCombo !== null}
+        onChange={setComboDraft}
+        onCancel={closeComboEditor}
+        onSave={commitCombo}
+      />
+
       <Portal>
         <Modal
           visible={showActionModal}
@@ -515,7 +648,7 @@ function CustomGamepadScreen({navigation, route}) {
                 {buttons.filter(b => !b.show).map(button => (
                   <List.Item
                     key={button.name}
-                    title={`Restore ${button.name}`}
+                    title={`Restore ${button.label || button.name}`}
                     left={props => <List.Icon {...props} icon="eye" />}
                     onPress={() => {
                       setButtons(previous => previous.map(b =>
@@ -576,13 +709,19 @@ function CustomGamepadScreen({navigation, route}) {
             <Card.Title title="Add Control" />
             <Card.Content>
               <ScrollView style={{maxHeight: 180}}>
+                <List.Item
+                  title="New combination button"
+                  description="Multiple inputs on one control"
+                  left={props => <List.Icon {...props} icon="plus" />}
+                  onPress={() => openComboEditor()}
+                />
                 {buttons.filter(b => !b.show).length === 0 && (
                   <Text>All controls are already displayed.</Text>
                 )}
                 {buttons.filter(b => !b.show).map(button => (
                   <List.Item
                     key={button.name}
-                    title={button.name}
+                    title={button.label || button.name}
                     left={props => <List.Icon {...props} icon="plus" />}
                     onPress={() => {
                       setButtons(previous => previous.map(b =>
@@ -653,13 +792,19 @@ function CustomGamepadScreen({navigation, route}) {
                   );
                   setReloader(Date.now());
                 }}>
-                <GamepadButton
-                  style={{opacity: getControlOpacity(button)}}
-                  name={button.name}
-                  width={button.width}
-                  height={button.height}
-                  scale={button.scale}
-                />
+                {button.kind === 'combo' ? (
+                  <View style={{opacity: getControlOpacity(button)}}>
+                    <ComboButtonFace control={button} />
+                  </View>
+                ) : (
+                  <GamepadButton
+                    style={{opacity: getControlOpacity(button)}}
+                    name={button.name}
+                    width={button.width}
+                    height={button.height}
+                    scale={button.scale}
+                  />
+                )}
               </Draggable>
             );
           }
@@ -727,7 +872,7 @@ function CustomGamepadScreen({navigation, route}) {
             />
             <View style={styles.controlPanel}>
               <Text style={styles.panelTitle}>
-                {currentButton}
+                {selectedControl.label || currentButton}
               </Text>
 
               <View style={styles.sliderGroup}>
@@ -790,6 +935,20 @@ function CustomGamepadScreen({navigation, route}) {
                   setButtons(previous => previous.map(b => b.name === currentButton ? {...b, sensitivity: 1, deadzone: 0} : b));
                 }}>Reset tuning</Button>
               </>}
+              {selectedControl.kind === 'combo' && (
+                <>
+                  <Button compact onPress={() => openComboEditor(selectedControl)}>
+                    Edit combo
+                  </Button>
+                  <Button compact onPress={() => duplicateCombo(selectedControl)}>
+                    Duplicate
+                  </Button>
+                  <Button compact textColor="#fca5a5" onPress={() => removeCombo(selectedControl)}>
+                    Delete
+                  </Button>
+                </>
+              )}
+
               <Button
                 compact
                 textColor="#fca5a5"
