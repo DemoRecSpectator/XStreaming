@@ -43,6 +43,7 @@ const log = debugFactory('StreamScreen');
 const CONNECTED = 'connected';
 const {createBackgroundRecovery} = require('../utils/backgroundRecovery');
 const {createGamepadBridge} = require('../utils/gamepadBridge');
+const {createButtonPulse} = require('../utils/buttonPulse');
 
 const gpState = {
   A: 0,
@@ -309,6 +310,31 @@ function StreamScreen({navigation, route}) {
   }
   const recoveryRef = React.useRef(null);
   const closingRef = React.useRef(false);
+  const buttonPulse = React.useRef(null);
+
+  if (!buttonPulse.current) {
+    buttonPulse.current = createButtonPulse({
+      write: (name, value) => {
+        gpState[name] = value;
+      },
+    });
+  }
+
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener(
+      'change',
+      state => {
+        if (state !== 'active') {
+          buttonPulse.current.reset();
+        }
+      },
+    );
+
+    return () => {
+      subscription.remove();
+      buttonPulse.current.reset();
+    };
+  }, []);
 
   React.useEffect(() => {
     if (Platform.OS !== 'ios' || !streamApi || connectState !== CONNECTED || isExiting || closingRef.current) return;
@@ -319,6 +345,7 @@ function StreamScreen({navigation, route}) {
       subscribeNetwork: listener => NetInfo.addEventListener(listener),
       inject: script => webviewRef.current?.injectJavaScript(script),
       neutral: () => {
+        buttonPulse.current.reset();
         gamepadBridge.current.reset();
         Object.keys(gpState).forEach(key => { gpState[key] = 0; });
         webviewRef.current?.postMessage(JSON.stringify({type: 'gamepad', value: gpState}));
@@ -681,18 +708,19 @@ function StreamScreen({navigation, route}) {
 
   // Virtual gamepad press
   const handleButtonPressIn = name => {
-    // console.log('handleButtonPressIn:', name);
-    gpState[name] = 1;
-    // if (settings.vibration) {
-    //   Vibration.vibrate(3);
-    // }
+    if (
+      closingRef.current ||
+      AppState.currentState !== 'active' ||
+      typeof name !== 'string' ||
+      name.endsWith('Axis') ||
+      !Object.prototype.hasOwnProperty.call(gpState, name)
+    ) return;
+
+    buttonPulse.current.press(name);
   };
 
   const handleButtonPressOut = name => {
-    setTimeout(() => {
-      // console.log('handleButtonPressOut:', name);
-      gpState[name] = 0;
-    }, 50);
+    buttonPulse.current.release(name);
   };
 
   // Virtual gamepad move joystick
@@ -721,6 +749,17 @@ function StreamScreen({navigation, route}) {
   const requestVirtualGamepad = () => {
     // Close
     if (showVirtualGamepad) {
+      buttonPulse.current.reset();
+
+      if (settings.gamepad_kernal !== 'Native') {
+        gpState.LeftThumbXAxis = 0;
+        gpState.LeftThumbYAxis = 0;
+        gpState.RightThumbXAxis = 0;
+        gpState.RightThumbYAxis = 0;
+        isRightstickMoving.current = false;
+      }
+
+      postData2Webview('gamepad', gpState);
       setShowVirtualGamepad(false);
       if (settings.gamepad_kernal !== 'Native') {
         timer.current && clearInterval(timer.current);
@@ -736,6 +775,7 @@ function StreamScreen({navigation, route}) {
   };
 
   const requestExit = () => {
+    buttonPulse.current.reset();
     closingRef.current = true;
     recoveryRef.current?.stop();
     setShowPerformance(false);
