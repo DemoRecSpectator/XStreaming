@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {radialMovement} = require('../src/utils/joystickMovement');
+const {createInputManager} = require('../src/utils/inputManager');
 
 const source = fs.readFileSync(
   path.join(__dirname, '../src/pages/Stream.jsx'), 'utf8'
@@ -14,10 +15,28 @@ const to = source.indexOf('\n  };', from);
 
 assert.ok(from >= 0 && to > from);
 
-const handle = new Function(
-  'id', 'data', 'gpState', 'isRightstickMoving',
+const run = new Function(
+  'id', 'data', 'inputManager', 'isRightstickMoving',
+  'closingRef', 'AppState',
   source.slice(from + marker.length, to)
 );
+
+const managers = new WeakMap();
+
+function handle(id, data, state, moving) {
+  if (!managers.has(state)) {
+    managers.set(state, createInputManager(state));
+  }
+
+  run(
+    id,
+    data,
+    {current: managers.get(state)},
+    moving,
+    {current: false},
+    {currentState: 'active'},
+  );
+}
 
 for (const [id, name] of [['left', 'Left'], ['right', 'Right']]) {
   for (const [direction, dy] of [['up', -50], ['down', 50]]) {
