@@ -1,8 +1,7 @@
 import React from 'react';
-import {TouchableOpacity} from 'react-native';
-import {GestureDetector, Gesture} from 'react-native-gesture-handler';
 import {SvgXml} from 'react-native-svg';
 import icons from '../common/virtualgp';
+import TouchControl from './TouchControl';
 
 type Props = {
   name: string;
@@ -16,23 +15,14 @@ const GamepadButton: React.FC<Props> = ({
   onPressIn,
   onPressOut,
   style,
-}) => {
-  const longPressGesture = Gesture.LongPress()
-    .onStart(() => {
-      onPressIn && onPressIn(name);
-    })
-    .onEnd(() => {
-      onPressOut && onPressOut(name);
-    })
-    .minDuration(16);
-
-  return (
-    <GestureDetector gesture={longPressGesture}>
-      <TouchableOpacity style={style}>
-        <SvgXml xml={icons[name]} width="40" height="40" />
-      </TouchableOpacity>
-    </GestureDetector>
-  );
-};
+}) => (
+  <TouchControl
+    style={style}
+    accessibilityLabel={name}
+    onPressIn={() => onPressIn?.(name)}
+    onPressOut={() => onPressOut?.(name)}>
+    <SvgXml xml={icons[name]} width="40" height="40" />
+  </TouchControl>
+);
 
 export default GamepadButton;

@@ -1,5 +1,6 @@
 import React from 'react';
-import {StyleSheet, View, TouchableOpacity, Dimensions} from 'react-native';
+import {StyleSheet, View, Dimensions} from 'react-native';
+import TouchControl from './TouchControl';
 import GamepadButton from './GamepadButton';
 import {ReactNativeJoystick} from '../components/Joystick';
 
@@ -127,7 +128,7 @@ const VirtualGamepad: React.FC<Props> = ({
         onPressOut={handlePressOut}
       />
 
-      <TouchableOpacity
+      <TouchControl
         style={[styles.button, styles.dpadLeft, {opacity}]}
         onPressIn={() => {
           handlePressIn('DPadLeft');
@@ -136,7 +137,7 @@ const VirtualGamepad: React.FC<Props> = ({
           handlePressOut('DPadLeft');
         }}
       />
-      <TouchableOpacity
+      <TouchControl
         style={[styles.button, styles.dpadTop, {opacity}]}
         onPressIn={() => {
           handlePressIn('DPadUp');
@@ -145,7 +146,7 @@ const VirtualGamepad: React.FC<Props> = ({
           handlePressOut('DPadUp');
         }}
       />
-      <TouchableOpacity
+      <TouchControl
         style={[styles.button, styles.dpadRight, {opacity}]}
         onPressIn={() => {
           handlePressIn('DPadRight');
@@ -154,7 +155,7 @@ const VirtualGamepad: React.FC<Props> = ({
           handlePressOut('DPadRight');
         }}
       />
-      <TouchableOpacity
+      <TouchControl
         style={[styles.button, styles.dpadBottom, {opacity}]}
         onPressIn={() => {
           handlePressIn('DPadDown');

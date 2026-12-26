@@ -1,5 +1,6 @@
 import React from 'react';
-import {View, TouchableOpacity, StyleSheet} from 'react-native';
+import {View, StyleSheet} from 'react-native';
+import TouchControl from '../TouchControl';
 
 type Props = {
   style: any;
@@ -30,7 +31,7 @@ const Dpad: React.FC<Props> = ({
         style,
       ]}>
       {directions.map(direction => (
-        <TouchableOpacity
+        <TouchControl
           key={direction.name}
           accessibilityLabel={direction.name}
           style={[
