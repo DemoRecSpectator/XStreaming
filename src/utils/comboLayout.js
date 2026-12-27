@@ -1,4 +1,5 @@
 const {normaliseCombo} = require('./comboButtons');
+const {createMacroEngine} = require('./macroEngine');
 const {constrainControl} = require('./controllerLayout');
 
 const {
@@ -102,12 +103,34 @@ function deleteCombo(layout, name) {
   );
 }
 
-function createPreviewOwnership() {
+function createPreviewOwnership({
+  onMacroHeld = () => {},
+  onMacroState = () => {},
+  clock = global,
+} = {}) {
   const manager = createInputManager();
 
   const held = () => BUTTONS.filter(
     name => manager.state[name] > 0,
   );
+
+  const macros = createMacroEngine({
+    clock,
+
+    manager: {
+      setButtons(owner, values) {
+        manager.setButtons(owner, values);
+        onMacroHeld(held());
+      },
+
+      releaseOwner(owner) {
+        manager.releaseOwner(owner);
+        onMacroHeld(held());
+      },
+    },
+
+    onChange: onMacroState,
+  });
 
   return {
     press(name) {
@@ -150,7 +173,12 @@ function createPreviewOwnership() {
       return held();
     },
 
+    triggerMacro(control) {
+      return macros.trigger(control);
+    },
+
     reset() {
+      macros.reset();
       manager.reset();
       return held();
     },
