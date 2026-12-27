@@ -8,12 +8,12 @@ function AboutScreen({navigation, route}) {
     <ScrollView style={styles.container}>
       <View style={styles.block}>
         <View style={styles.title}>
-          <Text variant="titleLarge">XStreaming</Text>
+          <Text variant="titleLarge">RooXcloud V4</Text>
         </View>
         <View>
           <Text variant="titleMedium">
-            XStreaming is an full open-source mobile client for xCloud and Xbox
-            home streaming, great inspired by
+            RooXcloud is a customised iOS Xbox Cloud Gaming client based on XStreaming,
+            which was inspired by
             <LinkText url={'https://github.com/unknownskl/greenlight'}>
               Greenlight
             </LinkText>

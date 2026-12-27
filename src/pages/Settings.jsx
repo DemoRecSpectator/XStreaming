@@ -217,7 +217,7 @@ function SettingsScreen({navigation}) {
 
           <SettingItem
             title={t('About')}
-            description={`${t('About XStreaming')}\nv${pkg.version}`}
+            description={`${'About RooXcloud V4'}\nv${pkg.version}`}
             onPress={() => navigation.navigate('About')}
           />
 
