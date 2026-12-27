@@ -169,11 +169,11 @@ test('stream cancels macros on reset and connection failure', () => {
 
   assert.match(
     source,
-    /if \(!macroNetworkAvailable\.current\) \{\s*macroEngine\.current\.reset\(\)/,
+    /if \(!macroNetworkAvailable\.current\) \{\s*interruptInputs\(\)/,
   );
 
   assert.match(
     source,
-    /macroTransportAvailable\.current = false;\s*macroEngine\.current\.reset\(\)/,
+    /macroTransportAvailable\.current = false;\s*interruptInputs\(\)/,
   );
 });

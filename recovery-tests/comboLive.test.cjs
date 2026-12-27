@@ -32,10 +32,19 @@ function extract(marker, args) {
   );
 }
 
-const press = extract(
+const rawPress = extract(
   '  const handleComboPress = control => {',
-  ['control', 'closingRef', 'AppState', 'comboEngine'],
+  ['control', 'closingRef', 'AppState', 'comboEngine', 'inputAvailable'],
 );
+
+const press = (control, closingRef, AppState, comboEngine) =>
+  rawPress(
+    control,
+    closingRef,
+    AppState,
+    comboEngine,
+    () => !closingRef.current && AppState.currentState === 'active',
+  );
 
 const release = extract(
   '  const handleComboRelease = name => {',

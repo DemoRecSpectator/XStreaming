@@ -17,7 +17,7 @@ assert.ok(from >= 0 && to > from);
 
 const run = new Function(
   'id', 'data', 'inputManager', 'isRightstickMoving',
-  'closingRef', 'AppState',
+  'closingRef', 'AppState', 'inputAvailable',
   source.slice(from + marker.length, to)
 );
 
@@ -35,6 +35,7 @@ function handle(id, data, state, moving) {
     moving,
     {current: false},
     {currentState: 'active'},
+    () => true,
   );
 }
 

@@ -110,6 +110,12 @@ function StreamScreen({navigation, route}) {
   const macroNetworkAvailable = React.useRef(true);
   const macroTransportAvailable = React.useRef(true);
 
+  const inputAvailable = () =>
+    !closingRef.current &&
+    AppState.currentState === 'active' &&
+    macroNetworkAvailable.current &&
+    macroTransportAvailable.current;
+
   if (!macroEngine.current) {
     macroEngine.current = createMacroEngine({
       manager: inputManager.current,
@@ -159,7 +165,7 @@ function StreamScreen({navigation, route}) {
       controllerEventListener.current = eventEmitter.addListener(
         'onController',
         params => {
-          if (closingRef.current || AppState.currentState !== 'active') return;
+          if (!inputAvailable()) return;
           const {
             buttonFlags,
             leftTrigger,
@@ -275,6 +281,12 @@ function StreamScreen({navigation, route}) {
     });
   }
 
+  const interruptInputs = () => {
+    clearInputs();
+    gamepadBridge.current.reset();
+    postData2Webview('gamepad', gpState);
+  };
+
   const clearInputs = () => {
     clearTimeout(menuNexusTimer.current);
     menuNexusTimer.current = undefined;
@@ -330,7 +342,7 @@ function StreamScreen({navigation, route}) {
           state.isInternetReachable !== false;
 
         if (!macroNetworkAvailable.current) {
-          macroEngine.current.reset();
+          interruptInputs();
         }
 
         listener(state);
@@ -565,7 +577,7 @@ function StreamScreen({navigation, route}) {
 
       if (message === 'disconnected' || message === 'failed') {
         macroTransportAvailable.current = false;
-        macroEngine.current.reset();
+        interruptInputs();
       } else if (message === 'recovered') {
         macroTransportAvailable.current = true;
       }
@@ -580,6 +592,9 @@ function StreamScreen({navigation, route}) {
 
     if (type === 'streamingClosed') {
       if (closingRef.current || isExiting) return;
+      closingRef.current = true;
+      macroTransportAvailable.current = false;
+      interruptInputs();
       Alert.alert(t('Warning'), 'Streaming is closed.', [
         {
           text: t('Confirm'),
@@ -675,7 +690,7 @@ function StreamScreen({navigation, route}) {
       macroTransportAvailable.current = message === CONNECTED;
 
       if (!macroTransportAvailable.current) {
-        macroEngine.current.reset();
+        interruptInputs();
       }
       if (message === CONNECTED) {
         ToastAndroid.show(t('Connected'), ToastAndroid.SHORT);
@@ -717,8 +732,7 @@ function StreamScreen({navigation, route}) {
   // Virtual gamepad press
   const handleButtonPressIn = name => {
     if (
-      closingRef.current ||
-      AppState.currentState !== 'active' ||
+      !inputAvailable() ||
       typeof name !== 'string' ||
       name.endsWith('Axis') ||
       !Object.prototype.hasOwnProperty.call(gpState, name)
@@ -732,10 +746,7 @@ function StreamScreen({navigation, route}) {
   };
 
   const handleComboPress = control => {
-    if (
-      closingRef.current ||
-      AppState.currentState !== 'active'
-    ) {
+    if (!inputAvailable()) {
       return false;
     }
 
@@ -775,7 +786,7 @@ function StreamScreen({navigation, route}) {
       return;
     }
 
-    if (AppState.currentState !== 'active') return;
+    if (!inputAvailable()) return;
 
     const axis = value => {
       const n = Number(value);
@@ -800,10 +811,7 @@ function StreamScreen({navigation, route}) {
   };
 
   const pulseMenuNexus = duration => {
-    if (
-      closingRef.current ||
-      AppState.currentState !== 'active'
-    ) return;
+    if (!inputAvailable()) return;
 
     clearTimeout(menuNexusTimer.current);
 
