@@ -2,6 +2,7 @@ import React from 'react';
 import Orientation from 'react-native-orientation-locker';
 import {
   Alert,
+  AppState,
   SafeAreaView,
   StyleSheet,
   NativeModules,
@@ -25,6 +26,8 @@ import GamepadButton from '../components/CustomGamepad/Button';
 import CustomVirtualGamepad from '../components/CustomVirtualGamepad';
 import {ComboButtonFace} from '../components/ComboButton';
 import ComboEditorModal from '../components/ComboEditorModal';
+import MacroEditorModal from '../components/MacroEditorModal';
+import {MacroButtonFace} from '../components/MacroButton';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {getSettings, saveSettings, deleteSetting} from '../store/gamepadStore';
 import {
@@ -54,6 +57,7 @@ const {
   deleteCombo,
   createPreviewOwnership,
 } = require('../utils/comboLayout');
+const {createMacroDraft, saveMacro, deleteMacro} = require('../utils/macroLayout');
 const {presets, makePreset} = require('../utils/controllerPresets');
 const {getSensitivity, getDeadzone} = require('../utils/joystickMovement');
 const PreviewController = React.memo(CustomVirtualGamepad);
@@ -77,10 +81,18 @@ function CustomGamepadScreen({navigation, route}) {
   const [previewMode, setPreviewMode] = React.useState(false);
   const previewModeRef = React.useRef(false);
   const [previewInput, setPreviewInput] = React.useState(createPreviewInput);
+  const [previewRunningMacros, setPreviewRunningMacros] = React.useState([]);
   const previewOwnership = React.useRef(null);
 
   if (!previewOwnership.current) {
-    previewOwnership.current = createPreviewOwnership();
+    previewOwnership.current = createPreviewOwnership({
+      onMacroHeld: held => {
+        if (previewModeRef.current) setPreviewInput(p => ({...p, held}));
+      },
+      onMacroState: names => {
+        if (previewModeRef.current) setPreviewRunningMacros(names);
+      },
+    });
   }
   const [previewOpacity, setPreviewOpacity] = React.useState(0.6);
   const [hudBottom, setHudBottom] = React.useState(false);
@@ -88,6 +100,7 @@ function CustomGamepadScreen({navigation, route}) {
     clearSelection();
     previewOwnership.current.reset();
     setPreviewInput(createPreviewInput());
+    setPreviewRunningMacros([]);
     setPreviewOpacity(getUserSettings().virtual_gamepad_opacity ?? 0.6);
     setHudBottom(false);
     previewModeRef.current = true;
@@ -97,6 +110,7 @@ function CustomGamepadScreen({navigation, route}) {
     previewModeRef.current = false;
     previewOwnership.current.reset();
     setPreviewInput(createPreviewInput());
+    setPreviewRunningMacros([]);
     setPreviewMode(false);
   };
   const previewPress = React.useCallback(name => {
@@ -127,6 +141,26 @@ function CustomGamepadScreen({navigation, route}) {
     setPreviewInput(p => ({...p, held}));
   }, []);
 
+  const previewMacroTrigger = React.useCallback(control => {
+    if (!previewModeRef.current || AppState.currentState !== 'active') return false;
+    return previewOwnership.current.triggerMacro(control);
+  }, []);
+
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' && previewModeRef.current) {
+        previewOwnership.current.reset();
+        setPreviewInput(createPreviewInput());
+        setPreviewRunningMacros([]);
+      }
+    });
+    return () => {
+      subscription.remove();
+      previewModeRef.current = false;
+      previewOwnership.current.reset();
+    };
+  }, []);
+
   const previewStick = React.useCallback((id, data) => {
     if (previewModeRef.current) setPreviewInput(p => updatePreviewInput(p, 'stick', id, data));
   }, []);
@@ -149,6 +183,8 @@ function CustomGamepadScreen({navigation, route}) {
   const [showAddControls, setShowAddControls] = React.useState(false);
   const [comboDraft, setComboDraft] = React.useState(null);
   const [editingCombo, setEditingCombo] = React.useState(null);
+  const [macroDraft, setMacroDraft] = React.useState(null);
+  const [editingMacro, setEditingMacro] = React.useState(null);
   const [reloader, setReloader] = React.useState(Date.now());
 
   const handleUndo = () => {
@@ -274,6 +310,90 @@ function CustomGamepadScreen({navigation, route}) {
           onPress: () => {
             setButtons(previous =>
               deleteCombo(previous, control.name),
+            );
+
+            clearSelection();
+            setReloader(previous => previous + 1);
+          },
+        },
+      ],
+    );
+  };
+
+  const openMacroEditor = (control = null) => {
+    setShowAddControls(false);
+    setEditingMacro(control ? control.name : null);
+
+    setMacroDraft(control
+      ? {...control, steps: control.steps.map(step => ({...step, inputs: [...step.inputs]}))}
+      : createMacroDraft(buttons, getBounds()));
+  };
+
+  const closeMacroEditor = () => {
+    setMacroDraft(null);
+    setEditingMacro(null);
+  };
+
+  const commitMacro = () => {
+    if (!macroDraft) return;
+
+    try {
+      const next = saveMacro(
+        buttons,
+        macroDraft,
+        getBounds(),
+        editingMacro,
+      );
+
+      setButtons(next);
+
+      selectControl(
+        next.find(b => b.name === macroDraft.name),
+      );
+
+      setReloader(previous => previous + 1);
+      closeMacroEditor();
+    } catch (error) {
+      Alert.alert(
+        'Unable to save macro',
+        error.message,
+      );
+    }
+  };
+
+  const duplicateMacro = control => {
+    try {
+      const draft = createMacroDraft(
+        buttons,
+        getBounds(),
+        control,
+      );
+
+      const next = saveMacro(buttons, draft, getBounds());
+
+      setButtons(next);
+      selectControl(next.find(b => b.name === draft.name));
+      setReloader(previous => previous + 1);
+    } catch (error) {
+      Alert.alert(
+        'Unable to duplicate macro',
+        error.message,
+      );
+    }
+  };
+
+  const removeMacro = control => {
+    Alert.alert(
+      'Delete macro?',
+      control.label || control.name,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setButtons(previous =>
+              deleteMacro(previous, control.name),
             );
 
             clearSelection();
@@ -556,7 +676,9 @@ function CustomGamepadScreen({navigation, route}) {
             opacity={previewOpacity} onPressIn={previewPress}
             onPressOut={previewRelease} onStickMove={previewStick}
             onComboPress={previewComboPress}
-            onComboRelease={previewComboRelease} />
+            onComboRelease={previewComboRelease}
+            onMacroTrigger={previewMacroTrigger}
+            runningMacros={previewRunningMacros} />
           <View style={[styles.editorToolbar, hudBottom ? {top: undefined, bottom: 8} : {}]}>
             <View>
               <Text style={styles.panelLabel}>Held: {previewInput.held.join(' + ') || 'None'}</Text>
@@ -613,6 +735,17 @@ function CustomGamepadScreen({navigation, route}) {
         </View>
       )}
       {renderWarningModal()}
+
+      {macroDraft && (
+        <MacroEditorModal
+          key={macroDraft.name}
+          draft={macroDraft}
+          editing={editingMacro !== null}
+          onChange={setMacroDraft}
+          onCancel={closeMacroEditor}
+          onSave={commitMacro}
+        />
+      )}
 
       <ComboEditorModal
         draft={comboDraft}
@@ -715,6 +848,12 @@ function CustomGamepadScreen({navigation, route}) {
                   left={props => <List.Icon {...props} icon="plus" />}
                   onPress={() => openComboEditor()}
                 />
+                <List.Item
+                  title="New macro button"
+                  description="Timed sequence of controller inputs"
+                  left={props => <List.Icon {...props} icon="plus" />}
+                  onPress={() => openMacroEditor()}
+                />
                 {buttons.filter(b => !b.show).length === 0 && (
                   <Text>All controls are already displayed.</Text>
                 )}
@@ -792,7 +931,11 @@ function CustomGamepadScreen({navigation, route}) {
                   );
                   setReloader(Date.now());
                 }}>
-                {button.kind === 'combo' ? (
+                {button.kind === 'macro' ? (
+                  <View style={{opacity: getControlOpacity(button)}}>
+                    <MacroButtonFace control={button} running={false} />
+                  </View>
+                ) : button.kind === 'combo' ? (
                   <View style={{opacity: getControlOpacity(button)}}>
                     <ComboButtonFace control={button} />
                   </View>
@@ -935,6 +1078,21 @@ function CustomGamepadScreen({navigation, route}) {
                   setButtons(previous => previous.map(b => b.name === currentButton ? {...b, sensitivity: 1, deadzone: 0} : b));
                 }}>Reset tuning</Button>
               </>}
+              {selectedControl.kind === 'macro' && (
+                <>
+                  <Button compact onPress={() => openMacroEditor(selectedControl)}>
+                    Edit macro
+                  </Button>
+                  <Button compact onPress={() => duplicateMacro(selectedControl)}>
+                    Duplicate
+                  </Button>
+                  <Button compact textColor="#fca5a5"
+                    onPress={() => removeMacro(selectedControl)}>
+                    Delete
+                  </Button>
+                </>
+              )}
+
               {selectedControl.kind === 'combo' && (
                 <>
                   <Button compact onPress={() => openComboEditor(selectedControl)}>
