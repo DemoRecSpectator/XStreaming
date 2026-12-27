@@ -46,6 +46,7 @@ const {createGamepadBridge} = require('../utils/gamepadBridge');
 const {createButtonPulse} = require('../utils/buttonPulse');
 const {createInputManager} = require('../utils/inputManager');
 const {createComboEngine} = require('../utils/comboButtons');
+const {createMacroEngine} = require('../utils/macroEngine');
 
 const {GamepadManager} = NativeModules;
 
@@ -104,6 +105,17 @@ function StreamScreen({navigation, route}) {
 
   const gpState = inputManager.current.state;
   const comboEngine = React.useRef(null);
+  const macroEngine = React.useRef(null);
+  const [runningMacros, setRunningMacros] = React.useState([]);
+  const macroNetworkAvailable = React.useRef(true);
+  const macroTransportAvailable = React.useRef(true);
+
+  if (!macroEngine.current) {
+    macroEngine.current = createMacroEngine({
+      manager: inputManager.current,
+      onChange: setRunningMacros,
+    });
+  }
 
   if (!comboEngine.current) {
     comboEngine.current = createComboEngine({
@@ -267,6 +279,7 @@ function StreamScreen({navigation, route}) {
     clearTimeout(menuNexusTimer.current);
     menuNexusTimer.current = undefined;
     buttonPulse.current.reset();
+    macroEngine.current.reset();
     comboEngine.current.reset();
     inputManager.current.reset();
     isRightstickMoving.current = false;
@@ -311,7 +324,17 @@ function StreamScreen({navigation, route}) {
     const recovery = createBackgroundRecovery({
       appState: AppState,
       send: () => streamApi.sendKeepalive(10000),
-      subscribeNetwork: listener => NetInfo.addEventListener(listener),
+      subscribeNetwork: listener => NetInfo.addEventListener(state => {
+        macroNetworkAvailable.current =
+          state.isConnected !== false &&
+          state.isInternetReachable !== false;
+
+        if (!macroNetworkAvailable.current) {
+          macroEngine.current.reset();
+        }
+
+        listener(state);
+      }),
       inject: script => webviewRef.current?.injectJavaScript(script),
       neutral: () => {
         clearInputs();
@@ -540,6 +563,13 @@ function StreamScreen({navigation, route}) {
 
       log.info('[mobile transport]', message);
 
+      if (message === 'disconnected' || message === 'failed') {
+        macroTransportAvailable.current = false;
+        macroEngine.current.reset();
+      } else if (message === 'recovered') {
+        macroTransportAvailable.current = true;
+      }
+
       if (message === 'recovered') {
         recoveryRef.current?.tick();
         recoveryRef.current?.recover();
@@ -641,6 +671,12 @@ function StreamScreen({navigation, route}) {
     }
     if (type === 'connectionstate') {
       setConnectState(message);
+
+      macroTransportAvailable.current = message === CONNECTED;
+
+      if (!macroTransportAvailable.current) {
+        macroEngine.current.reset();
+      }
       if (message === CONNECTED) {
         ToastAndroid.show(t('Connected'), ToastAndroid.SHORT);
         setShowTipsModal(true);
@@ -708,6 +744,18 @@ function StreamScreen({navigation, route}) {
 
   const handleComboRelease = name => {
     comboEngine.current.release(name);
+  };
+
+  const handleMacroTrigger = control => {
+    if (
+      closingRef.current ||
+      AppState.currentState !== 'active' ||
+      connectState !== CONNECTED ||
+      !macroNetworkAvailable.current ||
+      !macroTransportAvailable.current
+    ) return false;
+
+    return macroEngine.current.trigger(control);
   };
 
   // Virtual gamepad move joystick
@@ -782,6 +830,7 @@ function StreamScreen({navigation, route}) {
       clearTimeout(menuNexusTimer.current);
       menuNexusTimer.current = undefined;
       buttonPulse.current.reset();
+      macroEngine.current.reset();
       comboEngine.current.reset();
       inputManager.current.clearVirtual();
       isRightstickMoving.current = false;
@@ -829,6 +878,8 @@ function StreamScreen({navigation, route}) {
           title={settings.custom_virtual_gamepad}
           onComboPress={handleComboPress}
           onComboRelease={handleComboRelease}
+          onMacroTrigger={handleMacroTrigger}
+          runningMacros={runningMacros}
           opacity={settings.virtual_gamepad_opacity}
           onPressIn={handleButtonPressIn}
           onPressOut={handleButtonPressOut}

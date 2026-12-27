@@ -82,10 +82,12 @@ function normaliseMacro(control) {
 function createMacroEngine({
   manager,
   clock = global,
+  onChange = () => {},
 }) {
   const running = new Map();
+  const notify = () => onChange([...running.keys()]);
 
-  function cancel(name) {
+  function cancel(name, report = true) {
     const run = running.get(name);
 
     if (!run) return false;
@@ -97,6 +99,8 @@ function createMacroEngine({
     }
 
     manager.releaseOwner(name);
+
+    if (report) notify();
 
     return true;
   }
@@ -158,6 +162,7 @@ function createMacroEngine({
 
     running.set(macro.name, run);
     step(run, 0);
+    notify();
 
     return true;
   }
@@ -173,9 +178,13 @@ function createMacroEngine({
   }
 
   function reset() {
+    if (!running.size) return;
+
     for (const name of [...running.keys()]) {
-      cancel(name);
+      cancel(name, false);
     }
+
+    notify();
   }
 
   function isRunning(name) {

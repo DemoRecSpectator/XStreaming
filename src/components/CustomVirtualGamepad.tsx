@@ -3,10 +3,12 @@ import {StyleSheet, View, Dimensions} from 'react-native';
 import GamepadButton from './CustomGamepad/GamepadButton';
 import Dpad from './CustomGamepad/Dpad';
 import ComboButton from './ComboButton';
+import MacroButton from './MacroButton';
 import {ReactNativeJoystick} from '../components/Joystick';
 import {getSettings} from '../store/gamepadStore';
 
 const {normaliseCombo} = require('../utils/comboButtons');
+const {normaliseMacro} = require('../utils/macroEngine');
 
 const {
   getStickRadius,
@@ -22,6 +24,8 @@ type Props = {
   onStickMove: (id: string, position: any) => void;
   onComboPress?: (control: any) => void;
   onComboRelease?: (name: string) => void;
+  onMacroTrigger?: (control: any) => void;
+  runningMacros?: string[];
 };
 
 const CustomVirtualGamepad: React.FC<Props> = ({
@@ -33,6 +37,8 @@ const CustomVirtualGamepad: React.FC<Props> = ({
   onStickMove,
   onComboPress,
   onComboRelease,
+  onMacroTrigger,
+  runningMacros = [],
 }) => {
   const [buttons, setButtons] = React.useState<any>([]);
 
@@ -186,6 +192,29 @@ const CustomVirtualGamepad: React.FC<Props> = ({
         if (!button.show) {
           return null;
         }
+        if (button.kind === 'macro') {
+          const macro = normaliseMacro(button);
+
+          if (!macro) return null;
+
+          return (
+            <MacroButton
+              key={macro.name}
+              control={button}
+              running={runningMacros.includes(macro.name)}
+              style={[
+                styles.button,
+                {
+                  opacity: getEffectiveOpacity(button, opacity),
+                  top: button.y,
+                  left: button.x,
+                },
+              ]}
+              onPressIn={() => onMacroTrigger?.(macro)}
+            />
+          );
+        }
+
         if (button.kind === 'combo') {
           const combo = normaliseCombo(button);
 
